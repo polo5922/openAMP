@@ -39,6 +39,18 @@ Ensuite :
 cargo run --release -p openhamp-app
 ```
 
+### Installer sur l'ordinateur
+
+Le script copie l'app dans `%LOCALAPPDATA%\Programs\OpenHamp` et crée un raccourci
+sur le Bureau et dans le menu Démarrer. Il ne demande pas de droits administrateur.
+Ferme OpenHamp avant de réinstaller.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Build
+```
+
+L'icône est dessinée par `assets/make_icon.py` (Python avec Pillow).
+
 ## Utiliser
 
 1. Au premier lancement, la fenêtre « Réglages audio » s'ouvre. Choisis ASIO, ta
@@ -74,7 +86,11 @@ cargo run --release -p openhamp-app
 11. Les presets gardent les réglages, la planche (appareils, positions, câbles)
    et les chemins de la capture et de l'IR.
 
-Réglages et presets sont dans `%APPDATA%\OpenHamp`.
+Réglages et presets sont dans `%APPDATA%\OpenHamp`. Au premier lancement, l'app
+y ajoute deux presets de hard rock à l'anglaise, inspirés du son d'AC/DC :
+« ACDC Rythmique » (tête britannique en crunch, peu de gain, médiums en avant) et
+« ACDC Solo » (le même ampli poussé par l'Overdrive réglée en booster, un peu plus
+fort). Supprimés, ils ne reviennent pas.
 
 Si ça craque, prends un bloc plus grand dans les réglages audio. Le compteur
 « craquements » de la barre du haut compte les blocs arrivés en retard.

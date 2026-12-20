@@ -2,7 +2,8 @@
 
 use crate::board::Board;
 use openhamp_audio::AudioConfig;
-use openhamp_dsp::Params;
+use crate::catalog::Kind;
+use openhamp_dsp::{Channel, Node, Params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -25,6 +26,9 @@ pub struct Settings {
     pub current: Preset,
     pub preset_name: String,
     pub a4: f32,
+    /// Dernière série de presets d'usine déjà installée : un preset d'usine
+    /// supprimé par l'utilisateur ne revient pas.
+    pub factory: u32,
 }
 
 impl Default for Settings {
@@ -35,6 +39,7 @@ impl Default for Settings {
             current: Preset::default(),
             preset_name: String::new(),
             a4: 440.0,
+            factory: 0,
         }
     }
 }
@@ -103,4 +108,88 @@ pub fn save_preset(name: &str, p: &Preset) -> Result<(), String> {
 
 pub fn delete_preset(name: &str) -> Result<(), String> {
     std::fs::remove_file(presets_dir().join(format!("{name}.json"))).map_err(|e| e.to_string())
+}
+
+// ------------------------------------------------------------ presets d'usine
+
+const FACTORY: u32 = 1;
+
+/// Rock à l'anglaise des années 70-80 : tête britannique en crunch, guitare
+/// branchée presque directe, médiums en avant, peu de gain et une petite pièce.
+fn hard_rock(lead: bool) -> Preset {
+    let mut board = Board::default();
+    board.remove(Kind::Fx(Node::Delay));
+    if !lead {
+        board.remove(Kind::Fx(Node::Drive));
+    }
+    let mut p = Params::default();
+    p.gate.on = true;
+    p.gate.threshold_db = -66.0;
+    p.gate.release_ms = 150.0;
+    p.amp.channel = Channel::Crunch;
+    p.amp.bass = 0.45;
+    p.amp.mid = 0.72;
+    p.amp.presence = 0.55;
+    p.amp.master = 0.5;
+    p.cab.on = true;
+    p.reverb.on = true;
+    p.reverb.decay = 0.3;
+    p.reverb.tone = 0.45;
+    p.reverb.mix = 0.12;
+    if lead {
+        // Le soliste : même ampli, poussé par une saturation réglée en booster.
+        p.amp.gain = 0.6;
+        p.amp.treble = 0.66;
+        p.drive.on = true;
+        p.drive.drive = 0.15;
+        p.drive.tone = 0.62;
+        p.drive.level_db = 5.0;
+        p.reverb.decay = 0.4;
+        p.reverb.mix = 0.16;
+        p.output_db = -10.0;
+    } else {
+        // La rythmique : peu de gain, des accords ouverts qui restent lisibles.
+        p.amp.gain = 0.42;
+        p.amp.treble = 0.6;
+    }
+    p.chain = board.chain();
+    Preset { params: p, nam: None, ir: None, board }
+}
+
+/// Installe les presets d'usine pas encore proposés. Renvoie vrai si les
+/// réglages ont changé.
+pub fn install_factory(settings: &mut Settings) -> bool {
+    if settings.factory >= FACTORY {
+        return false;
+    }
+    let presets = [("ACDC Rythmique", hard_rock(false)), ("ACDC Solo", hard_rock(true))];
+    for (name, preset) in presets {
+        if load_preset(name).is_none() {
+            let _ = save_preset(name, &preset);
+        }
+    }
+    settings.factory = FACTORY;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hard_rock_presets_are_wired_to_the_output() {
+        let rhythm = hard_rock(false);
+        let lead = hard_rock(true);
+        for p in [&rhythm, &lead] {
+            assert!(p.params.chain.complete);
+            assert!(p.params.chain.nodes().contains(&Node::Amp));
+            assert!(!p.params.chain.nodes().contains(&Node::Delay));
+            assert_eq!(p.params.chain, p.board.chain());
+        }
+        assert!(!rhythm.params.chain.nodes().contains(&Node::Drive));
+        assert!(lead.params.chain.nodes().contains(&Node::Drive) && lead.params.drive.on);
+        // Le preset survit à l'aller-retour JSON.
+        let back: Preset = serde_json::from_str(&serde_json::to_string(&lead).unwrap()).unwrap();
+        assert_eq!(back, lead);
+    }
 }

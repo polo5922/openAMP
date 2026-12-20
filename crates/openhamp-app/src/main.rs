@@ -24,7 +24,11 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("OpenHamp")
             .with_inner_size([1440.0, 900.0])
-            .with_min_inner_size([900.0, 560.0]),
+            .with_min_inner_size([900.0, 560.0])
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/openhamp.png"))
+                    .unwrap_or_default(),
+            ),
         ..Default::default()
     };
     eframe::run_native("OpenHamp", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
@@ -74,7 +78,8 @@ struct App {
 impl App {
     fn new(cc: &eframe::CreationContext) -> Self {
         cc.egui_ctx.set_theme(egui::Theme::Dark);
-        let settings = store::load_settings();
+        let mut settings = store::load_settings();
+        store::install_factory(&mut settings);
         let (tx, rx) = channel();
         let mut app = Self {
             saved: settings.clone(),
