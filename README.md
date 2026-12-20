@@ -87,10 +87,11 @@ L'icône est dessinée par `assets/make_icon.py` (Python avec Pillow).
    et les chemins de la capture et de l'IR.
 
 Réglages et presets sont dans `%APPDATA%\OpenHamp`. Au premier lancement, l'app
-y ajoute deux presets de hard rock à l'anglaise, inspirés du son d'AC/DC :
-« ACDC Rythmique » (tête britannique en crunch, peu de gain, médiums en avant) et
-« ACDC Solo » (le même ampli poussé par l'Overdrive réglée en booster, un peu plus
-fort). Supprimés, ils ne reviennent pas.
+y ajoute des presets « à la manière de » grands groupes de rock, faits avec
+l'ampli intégré : ACDC Rythmique et Solo, Metallica Rythmique, Guns N Roses Solo,
+Aerosmith, Led Zeppelin, Pink Floyd Solo, Van Halen, Nirvana, Queen Solo et
+Red Hot Chili Peppers Clair. Une nouvelle version n'ajoute que les nouveaux.
+Supprimés, ils ne reviennent pas.
 
 Si ça craque, prends un bloc plus grand dans les réglages audio. Le compteur
 « craquements » de la barre du haut compte les blocs arrivés en retard.
