@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/openhamp-dsp", "crates/openhamp-audio", "crates/openhamp-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+# Le DSP doit rester jouable même en build de développement.
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

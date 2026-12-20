@@ -1,0 +1,81 @@
+# OpenHamp
+
+Simulateur d'ampli guitare temps réel en Rust, pour Windows. Le son passe de la
+carte son au traitement et revient en quelques millisecondes.
+
+Chaîne : entrée → accordeur → noise gate → compresseur → overdrive → ampli
+(intégré ou capture NAM) → baffle (IR) → égaliseur → chorus → delay →
+réverbération → limiteur → sortie.
+
+## Latence
+
+- Pilote ASIO, bloc de 64 échantillons à 48 kHz : 1,33 ms par bloc.
+- Traitement : 7 échantillons de retard (0,15 ms) avec l'ampli intégré.
+- Mesuré avec une Focusrite USB : le pilote annonce 3,9 ms en entrée et 3,9 ms en
+  sortie, soit environ 7,8 ms aller-retour.
+- Charge processeur sur Ryzen 5 3600 : 2 à 3 % en moyenne, toute la chaîne allumée.
+
+Le thread audio n'alloue pas de mémoire, ne prend aucun verrou et ne lit aucun
+fichier : un test le vérifie.
+
+## Installer et compiler
+
+Il faut Rust (msvc), les Build Tools Visual Studio 2022 avec C++ et LLVM :
+
+```powershell
+winget install LLVM.LLVM
+```
+
+Le SDK ASIO de Steinberg ne peut pas être redistribué. Ce script le télécharge
+dans `third_party/` et écrit `.cargo/config.toml` :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-asio.ps1
+```
+
+Ensuite :
+
+```powershell
+cargo run --release -p openhamp-app
+```
+
+## Utiliser
+
+1. Au premier lancement, la fenêtre « Réglages audio » s'ouvre. Choisis ASIO, ta
+   carte, l'entrée où la guitare est branchée, puis « Démarrer le son ».
+   Ensuite, le son redémarre tout seul à chaque lancement.
+2. Les boutons se règlent en glissant vers le haut ou le bas. Maj donne un réglage
+   fin, et un double-clic revient à la valeur par défaut.
+3. Un clic sur la diode ou le nom d'une pédale l'allume ou l'éteint.
+4. L'accordeur coupe la sortie tant qu'il est allumé.
+5. Pour un ampli capturé, choisis « Capture NAM » puis charge un fichier `.nam`.
+   La capture doit avoir la même fréquence que la carte, souvent 48 kHz.
+6. Pour un baffle, « Charger une IR .wav ». Si la capture NAM contient déjà le
+   baffle, éteins le bloc Baffle.
+7. Les presets gardent les réglages et les chemins de la capture et de l'IR.
+
+Réglages et presets sont dans `%APPDATA%\OpenHamp`.
+
+Si ça craque, prends un bloc plus grand dans les réglages audio. Le compteur
+« craquements » de la barre du haut compte les blocs arrivés en retard.
+
+## Organisation
+
+- `crates/openhamp-dsp` : le moteur, sans carte son ni interface. Il pourra servir
+  plus tard pour un plugin.
+- `crates/openhamp-audio` : la liaison ASIO et WASAPI, avec cpal.
+- `crates/openhamp-app` : l'interface (egui), les réglages et les presets.
+
+Vérifications :
+
+```powershell
+cargo test --release -p openhamp-dsp -p openhamp-audio -- --test-threads=1
+```
+
+```powershell
+cargo run --release -p openhamp-audio --example stability -- 20 64
+```
+
+## Licence
+
+GPL v3 (voir `LICENSE`). ASIO est une marque de Steinberg Media Technologies GmbH.

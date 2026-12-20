@@ -1,0 +1,4 @@
+/target
+/third_party
+/.cargo
+/.claude/settings.local.json
