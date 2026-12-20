@@ -1,9 +1,9 @@
-//! Réglages et presets, enregistrés en JSON dans %APPDATA%\OpenHamp.
+//! Réglages et presets, enregistrés en JSON dans %APPDATA%\openAMP.
 
 use crate::board::Board;
-use openhamp_audio::AudioConfig;
+use openamp_audio::AudioConfig;
 use crate::catalog::Kind;
-use openhamp_dsp::{Channel, Node, Params};
+use openamp_dsp::{Channel, Node, Params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -44,9 +44,33 @@ impl Default for Settings {
     }
 }
 
+fn appdata() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| ".".into())
+}
+
 pub fn dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| ".".into());
-    base.join("OpenHamp")
+    appdata().join("openAMP")
+}
+
+/// L'app s'appelait OpenHamp : au premier lancement sous le nouveau nom, on
+/// recopie réglages et presets de l'ancien dossier (laissé en place).
+fn migrate_old_dir() {
+    let (old, new) = (appdata().join("OpenHamp"), dir());
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    fn copy(from: &Path, to: &Path) {
+        let _ = std::fs::create_dir_all(to);
+        for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                copy(&path, &to.join(entry.file_name()));
+            } else {
+                let _ = std::fs::copy(&path, to.join(entry.file_name()));
+            }
+        }
+    }
+    copy(&old, &new);
 }
 
 fn presets_dir() -> PathBuf {
@@ -68,6 +92,7 @@ fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
 }
 
 pub fn load_settings() -> Settings {
+    migrate_old_dir();
     read(&dir().join("settings.json")).unwrap_or_default()
 }
 
@@ -116,7 +141,7 @@ pub fn delete_preset(name: &str) -> Result<(), String> {
 // Chaque série a un numéro : une mise à jour n'installe que les nouvelles
 // séries, et un preset d'usine supprimé ne revient pas.
 
-use openhamp_dsp::Node::*;
+use openamp_dsp::Node::*;
 
 /// Pédalier par défaut réduit aux effets `nodes` (l'accordeur reste), câblé
 /// dans l'ordre habituel, puis réglé par `tune`.
@@ -156,15 +181,15 @@ fn amp(p: &mut Params, channel: Channel, gain: f32, bass: f32, mid: f32, treble:
 }
 
 fn reverb(p: &mut Params, decay: f32, tone: f32, mix: f32) {
-    p.reverb = openhamp_dsp::ReverbParams { on: true, decay, tone, mix };
+    p.reverb = openamp_dsp::ReverbParams { on: true, decay, tone, mix };
 }
 
 fn delay(p: &mut Params, time_ms: f32, feedback: f32, tone: f32, mix: f32) {
-    p.delay = openhamp_dsp::DelayParams { on: true, time_ms, feedback, tone, mix };
+    p.delay = openamp_dsp::DelayParams { on: true, time_ms, feedback, tone, mix };
 }
 
 fn drive(p: &mut Params, amount: f32, tone: f32, level_db: f32) {
-    p.drive = openhamp_dsp::DriveParams { on: true, drive: amount, tone, level_db };
+    p.drive = openamp_dsp::DriveParams { on: true, drive: amount, tone, level_db };
 }
 
 fn gate(p: &mut Params, threshold_db: f32, release_ms: f32) {
@@ -199,7 +224,7 @@ fn legends() -> Vec<(&'static str, Preset)> {
         ("Metallica Rythmique", build(&[Gate, Amp, Cab, Eq], |p| {
             gate(p, -50.0, 50.0);
             amp(p, Channel::Lead, 0.74, 0.62, 0.25, 0.64, 0.62);
-            p.eq = openhamp_dsp::EqParams { on: true, low_db: 2.0, low_mid_db: -3.0, high_mid_db: -1.0, high_db: 1.5 };
+            p.eq = openamp_dsp::EqParams { on: true, low_db: 2.0, low_mid_db: -3.0, high_mid_db: -1.0, high_db: 1.5 };
         })),
         // Tête anglaise poussée, médiums chantants, un peu d'écho et de pièce.
         ("Guns N Roses Solo", build(&[Gate, Amp, Cab, Delay, Reverb], |p| {
@@ -226,7 +251,7 @@ fn legends() -> Vec<(&'static str, Preset)> {
         // long écho et grande réverbe.
         ("Pink Floyd Solo", build(&[Gate, Comp, Drive, Amp, Cab, Delay, Reverb], |p| {
             gate(p, -64.0, 200.0);
-            p.comp = openhamp_dsp::CompParams { on: true, sustain: 0.6, attack: 0.3, level_db: 0.0 };
+            p.comp = openamp_dsp::CompParams { on: true, sustain: 0.6, attack: 0.3, level_db: 0.0 };
             drive(p, 0.72, 0.55, 2.0);
             amp(p, Channel::Clean, 0.45, 0.5, 0.55, 0.6, 0.5);
             delay(p, 480.0, 0.4, 0.4, 0.3);
@@ -246,7 +271,7 @@ fn legends() -> Vec<(&'static str, Preset)> {
             gate(p, -60.0, 100.0);
             drive(p, 0.85, 0.45, 3.0);
             amp(p, Channel::Crunch, 0.35, 0.55, 0.45, 0.6, 0.5);
-            p.chorus = openhamp_dsp::ChorusParams { on: false, rate_hz: 0.7, depth: 0.5, mix: 0.45 };
+            p.chorus = openamp_dsp::ChorusParams { on: false, rate_hz: 0.7, depth: 0.5, mix: 0.45 };
             reverb(p, 0.3, 0.5, 0.12);
         })),
         // Booster d'aigus dans un ampli en crunch, longs échos superposés.
@@ -260,7 +285,7 @@ fn legends() -> Vec<(&'static str, Preset)> {
         })),
         // Clair funky, compressé et brillant.
         ("Red Hot Chili Peppers Clair", build(&[Comp, Amp, Cab, Reverb], |p| {
-            p.comp = openhamp_dsp::CompParams { on: true, sustain: 0.45, attack: 0.55, level_db: 0.0 };
+            p.comp = openamp_dsp::CompParams { on: true, sustain: 0.45, attack: 0.55, level_db: 0.0 };
             amp(p, Channel::Clean, 0.35, 0.45, 0.55, 0.65, 0.6);
             reverb(p, 0.35, 0.5, 0.15);
         })),

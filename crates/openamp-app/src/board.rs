@@ -10,8 +10,8 @@ use eframe::egui::{
     self, pos2, vec2, Align2, Color32, ColorImage, CornerRadius, FontId, Id, Painter, Pos2, Rect,
     Response, RichText, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2,
 };
-use openhamp_dsp::tuner::{Pitch, STRINGS};
-use openhamp_dsp::*;
+use openamp_dsp::tuner::{Pitch, STRINGS};
+use openamp_dsp::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::f32::consts::PI;

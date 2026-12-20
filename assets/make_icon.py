@@ -1,4 +1,4 @@
-"""Dessine l'icône d'OpenHamp (assets/openhamp.png en 256 px et assets/openhamp.ico).
+"""Dessine l'icône d'openAMP (assets/openamp.png en 256 px et assets/openamp.ico).
 
 Un bouton d'ampli crème façon « tête de poulet » sur une plaque bois sombre,
 entouré d'un arc de gain orange. Lancer : python assets/make_icon.py
@@ -97,8 +97,8 @@ def main():
     d.ellipse([tip[0] - 17, tip[1] - 17, tip[0] + 17, tip[1] + 17], fill=(30, 26, 22, 255))
 
     sizes = [(s, s) for s in (16, 24, 32, 48, 64, 128, 256)]
-    out.save(here / "openhamp.ico", sizes=sizes)
-    out.resize((256, 256), Image.LANCZOS).save(here / "openhamp.png")
+    out.save(here / "openamp.ico", sizes=sizes)
+    out.resize((256, 256), Image.LANCZOS).save(here / "openamp.png")
 
 
 if __name__ == "__main__":

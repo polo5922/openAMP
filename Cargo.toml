@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/openhamp-dsp", "crates/openhamp-audio", "crates/openhamp-app"]
+members = ["crates/openamp-dsp", "crates/openamp-audio", "crates/openamp-app"]
 
 [workspace.package]
 version = "0.1.0"

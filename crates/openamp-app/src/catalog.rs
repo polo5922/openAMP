@@ -2,7 +2,7 @@
 //! pédalier et les panneaux de description.
 
 use eframe::egui::Color32;
-use openhamp_dsp::*;
+use openamp_dsp::*;
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 

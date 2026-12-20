@@ -1,4 +1,4 @@
-//! Moteur temps réel d'OpenHamp. Ne dépend ni de la carte son ni de l'interface.
+//! Moteur temps réel d'openAMP. Ne dépend ni de la carte son ni de l'interface.
 //!
 //! Tout ce qui est appelé depuis [`Engine::process`] n'alloue pas, ne verrouille
 //! pas et ne fait aucun accès disque.

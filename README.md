@@ -1,11 +1,44 @@
-# OpenHamp
+<p align="center"><img src="assets/openamp.png" width="96" alt="Icône openAMP"></p>
 
-Simulateur d'ampli guitare temps réel en Rust, pour Windows. Le son passe de la
-carte son au traitement et revient en quelques millisecondes.
+# openAMP
 
-Chaîne : entrée → accordeur → noise gate → compresseur → overdrive → ampli
-(intégré ou capture NAM) → baffle (IR) → égaliseur → chorus → delay →
-réverbération → limiteur → sortie.
+Simulateur d'ampli guitare temps réel en Rust, pour Windows. Branche ta guitare
+sur ta carte son : le son passe par les pédales, l'ampli et le baffle, et revient
+en quelques millisecondes (environ 8 ms aller-retour en ASIO).
+
+![openAMP : pédales à gauche, planche au milieu, amplis à droite](docs/board.png)
+
+## Télécharger
+
+Va dans la page [Releases](../../releases/latest) et prends au choix :
+
+- **`openAMP-x.y.z-setup.exe`** : l'installeur. Il ne demande pas de droits
+  administrateur et crée les raccourcis du menu Démarrer et, si tu veux, du Bureau.
+- **`openAMP-x.y.z-portable.zip`** : l'app seule, à décompresser où tu veux.
+
+Windows 10 ou 11, 64 bits. Une carte son avec pilote ASIO donne la latence la plus
+basse. Sinon, l'app passe par WASAPI. L'exe n'est pas signé : au premier
+lancement, Windows SmartScreen peut demander « Informations complémentaires »
+puis « Exécuter quand même ».
+
+## Ce qu'il y a dedans
+
+- **Trois amplis intégrés** : Azur 65 (clair à l'américaine), Tamise 50 (crunch à
+  l'anglaise) et Volcan 100 (lead à fort gain). Tu peux aussi charger une capture
+  d'ampli réel au format [Neural Amp Modeler](https://www.neuralampmodeler.com/)
+  (`.nam`).
+- **Baffle** : un 2×12 intégré, ou ta propre réponse impulsionnelle (IR `.wav`).
+- **Pédales** : Tuner, Noise Gate, Compressor, Overdrive, Equalizer, Chorus, Delay
+  et Reverb, avec une fiche en français pour chaque effet et chaque bouton.
+- **Une planche en bois** où l'on branche les appareils avec des câbles. L'ordre
+  des câbles est l'ordre du son. Zoom à la molette ou au pincement.
+- **Accordeur** sur les cordes E A D G B E. Il coupe la sortie pendant qu'il est
+  allumé.
+- **Presets « à la manière de »** grands groupes de rock : AC/DC, Metallica,
+  Guns N' Roses, Aerosmith, Led Zeppelin, Pink Floyd, Van Halen, Nirvana, Queen et
+  Red Hot Chili Peppers.
+
+![Gros plan sur la planche : guitare, accordeur, pédales, ampli, baffle et sortie reliés par des câbles](docs/pedalboard.png)
 
 ## Latence
 
@@ -18,7 +51,7 @@ réverbération → limiteur → sortie.
 Le thread audio n'alloue pas de mémoire, ne prend aucun verrou et ne lit aucun
 fichier : un test le vérifie.
 
-## Installer et compiler
+## Compiler depuis les sources
 
 Il faut Rust (msvc), les Build Tools Visual Studio 2022 avec C++ et LLVM :
 
@@ -26,7 +59,7 @@ Il faut Rust (msvc), les Build Tools Visual Studio 2022 avec C++ et LLVM :
 winget install LLVM.LLVM
 ```
 
-Le SDK ASIO de Steinberg ne peut pas être redistribué. Ce script le télécharge
+Le SDK ASIO de Steinberg n'est pas inclus dans le dépôt. Ce script le télécharge
 dans `third_party/` et écrit `.cargo/config.toml` :
 
 ```powershell
@@ -36,20 +69,30 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-asio.ps1
 Ensuite :
 
 ```powershell
-cargo run --release -p openhamp-app
+cargo run --release -p openamp-app
 ```
 
-### Installer sur l'ordinateur
+### Installer sa propre version
 
-Le script copie l'app dans `%LOCALAPPDATA%\Programs\OpenHamp` et crée un raccourci
+Le script copie l'app dans `%LOCALAPPDATA%\Programs\openAMP` et crée un raccourci
 sur le Bureau et dans le menu Démarrer. Il ne demande pas de droits administrateur.
-Ferme OpenHamp avant de réinstaller.
+Ferme openAMP avant de réinstaller.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Build
 ```
 
 L'icône est dessinée par `assets/make_icon.py` (Python avec Pillow).
+
+### Construire la release
+
+Il faut [Inno Setup 6](https://jrsoftware.org/isdl.php). Le script écrit
+l'installeur et le zip portable dans `dist\`. Il lie le runtime C en statique, si
+bien que l'exe tourne sans le redistribuable Visual C++.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
+```
 
 ## Utiliser
 
@@ -86,33 +129,37 @@ L'icône est dessinée par `assets/make_icon.py` (Python avec Pillow).
 11. Les presets gardent les réglages, la planche (appareils, positions, câbles)
    et les chemins de la capture et de l'IR.
 
-Réglages et presets sont dans `%APPDATA%\OpenHamp`. Au premier lancement, l'app
+Réglages et presets sont dans `%APPDATA%\openAMP`. Au premier lancement, l'app
 y ajoute des presets « à la manière de » grands groupes de rock, faits avec
 l'ampli intégré : ACDC Rythmique et Solo, Metallica Rythmique, Guns N Roses Solo,
 Aerosmith, Led Zeppelin, Pink Floyd Solo, Van Halen, Nirvana, Queen Solo et
 Red Hot Chili Peppers Clair. Une nouvelle version n'ajoute que les nouveaux.
-Supprimés, ils ne reviennent pas.
+Supprimés, ils ne reviennent pas. Ces presets s'inspirent du style de ces
+groupes ; ils n'ont aucun lien avec eux.
 
 Si ça craque, prends un bloc plus grand dans les réglages audio. Le compteur
 « craquements » de la barre du haut compte les blocs arrivés en retard.
 
 ## Organisation
 
-- `crates/openhamp-dsp` : le moteur, sans carte son ni interface. Il pourra servir
+- `crates/openamp-dsp` : le moteur, sans carte son ni interface. Il pourra servir
   plus tard pour un plugin.
-- `crates/openhamp-audio` : la liaison ASIO et WASAPI, avec cpal.
-- `crates/openhamp-app` : l'interface (egui), les réglages et les presets.
+- `crates/openamp-audio` : la liaison ASIO et WASAPI, avec cpal.
+- `crates/openamp-app` : l'interface (egui), les réglages et les presets.
 
 Vérifications :
 
 ```powershell
-cargo test --release -p openhamp-dsp -p openhamp-audio -- --test-threads=1
+cargo test --release -p openamp-dsp -p openamp-audio -- --test-threads=1
 ```
 
 ```powershell
-cargo run --release -p openhamp-audio --example stability -- 20 64
+cargo run --release -p openamp-audio --example stability -- 20 64
 ```
 
 ## Licence
 
-GPL v3 (voir `LICENSE`). ASIO est une marque de Steinberg Media Technologies GmbH.
+GPL v3 (voir `LICENSE`). Les exe de la release contiennent le SDK ASIO de
+Steinberg, utilisé sous sa licence GPL v3. ASIO est une marque de Steinberg Media
+Technologies GmbH. Les noms de groupes cités servent à décrire un style de son :
+ce sont des marques de leurs propriétaires.

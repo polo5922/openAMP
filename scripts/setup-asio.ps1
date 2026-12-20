@@ -4,7 +4,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $dest = Join-Path $root 'third_party\asio_sdk'
 
 if (-not (Test-Path (Join-Path $dest 'common\asio.h'))) {
-    $work = Join-Path $env:TEMP ("openhamp_asio_" + [guid]::NewGuid().ToString('N'))
+    $work = Join-Path $env:TEMP ("openamp_asio_" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force $work, $dest | Out-Null
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest 'https://www.steinberg.net/asiosdk' -OutFile "$work\sdk.zip"

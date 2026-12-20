@@ -1,7 +1,7 @@
 //! Fait tourner la chaîne complète sur la carte son, sortie coupée, et affiche les mesures.
 //! Usage : cargo run --release --example stability -- [secondes] [taille de bloc]
-use openhamp_audio::*;
-use openhamp_dsp::Params;
+use openamp_audio::*;
+use openamp_dsp::Params;
 use std::sync::atomic::Ordering::Relaxed;
 
 fn main() {

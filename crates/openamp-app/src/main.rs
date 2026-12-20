@@ -6,10 +6,10 @@ mod store;
 mod widgets;
 
 use eframe::egui::{self, Color32, RichText};
-use openhamp_audio::{list_devices, Backend, DeviceInfo, Running};
-use openhamp_dsp::engine::NamAmp;
-use openhamp_dsp::tuner::{Pitch, Tuner};
-use openhamp_dsp::*;
+use openamp_audio::{list_devices, Backend, DeviceInfo, Running};
+use openamp_dsp::engine::NamAmp;
+use openamp_dsp::tuner::{Pitch, Tuner};
+use openamp_dsp::*;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -22,16 +22,16 @@ use widgets::*;
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("OpenHamp")
+            .with_title("openAMP")
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([900.0, 560.0])
             .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/openhamp.png"))
+                eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/openamp.png"))
                     .unwrap_or_default(),
             ),
         ..Default::default()
     };
-    eframe::run_native("OpenHamp", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    eframe::run_native("openAMP", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
 /// Résultat d'un chargement fait hors du thread de l'interface.
@@ -119,7 +119,7 @@ impl App {
 
     fn start_audio(&mut self) {
         self.stop_audio();
-        match openhamp_audio::start(&self.settings.audio, self.settings.current.params) {
+        match openamp_audio::start(&self.settings.audio, self.settings.current.params) {
             Ok((run, handle)) => {
                 self.generation += 1;
                 self.tuner = Tuner::new(run.sample_rate as f32);
@@ -330,7 +330,7 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("OpenHamp").size(22.0).strong().color(ACCENT));
+            ui.label(RichText::new("openAMP").size(22.0).strong().color(ACCENT));
             ui.add_space(12.0);
             match &self.audio {
                 Some(a) => {

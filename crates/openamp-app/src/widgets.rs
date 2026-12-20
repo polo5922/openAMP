@@ -8,7 +8,7 @@ pub const DIM: Color32 = Color32::from_rgb(130, 134, 140);
 /// Vu-mètre vertical : vert, jaune au-dessus de -12 dB, rouge au-dessus de -3 dB.
 pub fn meter_bar(p: &Painter, bar: Rect, peak: f32) {
     p.rect_filled(bar, CornerRadius::same(2), Color32::from_gray(18));
-    let db = openhamp_dsp::lin_to_db(peak).clamp(-60.0, 0.0);
+    let db = openamp_dsp::lin_to_db(peak).clamp(-60.0, 0.0);
     let t = (db + 60.0) / 60.0;
     if t <= 0.0 {
         return;

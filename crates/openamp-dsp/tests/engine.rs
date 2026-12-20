@@ -1,8 +1,8 @@
 //! Vérifie la chaîne complète comme la carte son l'utilise.
 
 use assert_no_alloc::{assert_no_alloc, AllocDisabler};
-use openhamp_dsp::engine::NamAmp;
-use openhamp_dsp::*;
+use openamp_dsp::engine::NamAmp;
+use openamp_dsp::*;
 
 // Interrompt le test si le thread audio alloue ou libère de la mémoire.
 #[global_allocator]

@@ -5,7 +5,7 @@
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, HostId, SampleFormat, SizedSample, StreamConfig, I24};
-use openhamp_dsp::{Engine, Handle, Params};
+use openamp_dsp::{Engine, Handle, Params};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
@@ -151,6 +151,12 @@ impl Running {
     }
 }
 
+/// Certains pilotes donnent des horodatages pris sur des horloges différentes :
+/// au-delà d'une demi-seconde, ce n'est pas une latence réelle, on l'ignore.
+fn plausible_us(lat: u128) -> u32 {
+    if lat > 500_000 { 0 } else { lat as u32 }
+}
+
 fn find(host: &cpal::Host, name: &str, input: bool) -> Result<cpal::Device, String> {
     let mut devices = host.devices().map_err(|e| e.to_string())?;
     let found = devices.find(|d| d.description().is_ok_and(|n| n.name() == name));
@@ -258,8 +264,8 @@ fn build_input(
             cfg,
             move |data: &[T], info: &cpal::InputCallbackInfo| {
                 let t = info.timestamp();
-                let lat = t.callback.saturating_duration_since(t.capture).as_micros() as u32;
-                stats.input_latency_us.store(lat, Relaxed);
+                let lat = t.callback.saturating_duration_since(t.capture).as_micros();
+                stats.input_latency_us.store(plausible_us(lat), Relaxed);
                 for frame in data.chunks_exact(channels) {
                     // Plein : la sortie est arrêtée, on perd l'échantillon.
                     let _ = tx.push(frame[channel].to_sample::<f32>());
@@ -314,8 +320,8 @@ fn build_output(
             cfg,
             move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
                 let t = info.timestamp();
-                let lat = t.playback.saturating_duration_since(t.callback).as_micros() as u32;
-                out.stats.output_latency_us.store(lat, Relaxed);
+                let lat = t.playback.saturating_duration_since(t.callback).as_micros();
+                out.stats.output_latency_us.store(plausible_us(lat), Relaxed);
                 for chunk in data.chunks_mut(MAX_FRAMES * channels) {
                     let n = out.render(chunk.len() / channels);
                     for (i, frame) in chunk.chunks_exact_mut(channels).enumerate() {

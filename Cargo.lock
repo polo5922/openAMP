@@ -2575,30 +2575,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "openhamp-app"
+name = "openamp-app"
 version = "0.1.0"
 dependencies = [
  "eframe",
  "embed-resource",
- "openhamp-audio",
- "openhamp-dsp",
+ "openamp-audio",
+ "openamp-dsp",
  "rfd",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "openhamp-audio"
+name = "openamp-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
- "openhamp-dsp",
+ "openamp-dsp",
  "rtrb",
  "serde",
 ]
 
 [[package]]
-name = "openhamp-dsp"
+name = "openamp-dsp"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
