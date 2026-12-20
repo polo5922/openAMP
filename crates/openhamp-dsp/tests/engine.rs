@@ -199,3 +199,34 @@ fn cpu_fits_in_small_buffers() {
         }
     }
 }
+
+#[test]
+fn chain_order_matters_and_incomplete_chain_is_silent() {
+    let render = |chain: Chain| {
+        let mut p = all_on();
+        p.chain = chain;
+        let (mut e, _h) = Engine::new(SR, p);
+        run(&mut e, 0, 48000, 64)
+    };
+    let normal = render(Chain::default());
+    let mut reversed = Node::ALL;
+    reversed.reverse();
+    let reversed = render(Chain::new(&reversed, true));
+    assert!(rms(&normal[24000..]) > 0.01 && rms(&reversed[24000..]) > 0.01);
+    let diff: Vec<f32> = normal.iter().zip(&reversed).map(|(a, b)| a - b).collect();
+    assert!(rms(&diff[24000..]) > 0.01, "l'ordre ne change rien");
+    assert!(reversed.iter().all(|v| v.is_finite() && v.abs() <= 0.951));
+
+    // Guitare branchée directement sur la sortie : le son passe.
+    assert!(rms(&render(Chain::new(&[], true))[24000..]) > 0.005);
+    // Câble débranché : rien ne sort.
+    assert!(render(Chain::new(&[Node::Amp], false))[4800..].iter().all(|v| v.abs() < 1e-4));
+}
+
+#[test]
+fn chain_survives_json() {
+    let c = Chain::new(&[Node::Drive, Node::Amp, Node::Drive, Node::Reverb], true);
+    assert_eq!(c.nodes(), [Node::Drive, Node::Amp, Node::Reverb]);
+    let back: Chain = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    assert_eq!(back, c);
+}

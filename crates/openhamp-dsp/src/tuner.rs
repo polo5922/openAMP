@@ -1,7 +1,11 @@
 //! Accordeur chromatique (algorithme YIN). Tourne hors du thread audio.
 
 pub const NOTES: [&str; 12] =
-    ["Do", "Do#", "Ré", "Ré#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
+    ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+/// Cordes d'une guitare accordée en standard : (nom, numéro MIDI).
+pub const STRINGS: [(&str, i32); 6] =
+    [("E2", 40), ("A2", 45), ("D3", 50), ("G3", 55), ("B3", 59), ("E4", 64)];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pitch {
@@ -10,6 +14,10 @@ pub struct Pitch {
     pub octave: i32,
     /// Écart à la note juste, de -50 à +50.
     pub cents: f32,
+    /// Index dans `STRINGS` de la corde la plus proche.
+    pub string: usize,
+    /// Écart à cette corde, en cents (peut dépasser ±50).
+    pub string_cents: f32,
 }
 
 pub struct Tuner {
@@ -66,7 +74,15 @@ impl Tuner {
         let midi = 69.0 + 12.0 * (hz / a4).log2();
         let near = midi.round();
         let n = near as i32;
+        let string = (0..STRINGS.len())
+            .min_by(|&a, &b| {
+                let d = |i: usize| (midi - STRINGS[i].1 as f32).abs();
+                d(a).total_cmp(&d(b))
+            })
+            .unwrap_or(0);
         Some(Pitch {
+            string,
+            string_cents: (midi - STRINGS[string].1 as f32) * 100.0,
             hz,
             note: NOTES[n.rem_euclid(12) as usize],
             octave: n.div_euclid(12) - 1,
@@ -82,13 +98,13 @@ mod tests {
     #[test]
     fn finds_guitar_strings() {
         let strings = [
-            (82.407, "Mi"),
-            (110.0, "La"),
-            (146.83, "Ré"),
-            (196.0, "Sol"),
-            (246.94, "Si"),
-            (329.63, "Mi"),
-            (41.203, "Mi"),
+            (82.407, "E"),
+            (110.0, "A"),
+            (146.83, "D"),
+            (196.0, "G"),
+            (246.94, "B"),
+            (329.63, "E"),
+            (41.203, "E"),
         ];
         for (hz, note) in strings {
             for detune in [0.0f64, 12.0, -20.0] {

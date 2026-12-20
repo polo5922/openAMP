@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod board;
+mod catalog;
 mod store;
 mod widgets;
 
@@ -12,6 +14,8 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
+use board::{Action, BoardUi};
+use catalog::*;
 use store::{Preset, Settings};
 use widgets::*;
 
@@ -19,8 +23,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("OpenHamp")
-            .with_inner_size([1180.0, 820.0])
-            .with_min_inner_size([760.0, 520.0]),
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([900.0, 560.0]),
         ..Default::default()
     };
     eframe::run_native("OpenHamp", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
@@ -62,6 +66,9 @@ struct App {
     tuner_frame: u32,
     presets: Vec<String>,
     new_name: String,
+    board_ui: BoardUi,
+    show_pedals: bool,
+    show_amps: bool,
 }
 
 impl App {
@@ -92,6 +99,9 @@ impl App {
             tuner_frame: 0,
             presets: store::list_presets(),
             new_name: settings.preset_name.clone(),
+            board_ui: BoardUi::default(),
+            show_pedals: true,
+            show_amps: true,
             settings,
         };
         if app.settings.autostart && !app.settings.audio.input.is_empty() {
@@ -250,6 +260,7 @@ impl App {
         let nam_changed = p.nam != self.settings.current.nam;
         let ir_changed = p.ir != self.settings.current.ir;
         self.settings.current = p;
+        self.board_ui.fit_next_frame();
         self.settings.preset_name = name.to_string();
         self.new_name = name.to_string();
         if let Some(a) = &mut self.audio {
@@ -268,6 +279,8 @@ impl App {
     /// Travail de chaque image : envoi des réglages, mesures, accordeur, sauvegarde.
     fn tick(&mut self) {
         self.receive_loads();
+        let chain = self.settings.current.board.chain();
+        self.settings.current.params.chain = chain;
         let params = self.settings.current.params;
         if let Some(a) = &mut self.audio {
             a.handle.collect();
@@ -344,6 +357,8 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.toggle_value(&mut self.show_amps, "Amplis ◨");
+                ui.toggle_value(&mut self.show_pedals, "◧ Pédales");
                 if ui.button("⚙ Réglages audio").clicked() {
                     self.show_audio = !self.show_audio;
                 }
@@ -401,6 +416,8 @@ impl App {
             }
             if ui.button("Tout réinitialiser").on_hover_text("Revient aux réglages d'usine (garde capture et IR)").clicked() {
                 self.settings.current.params = Params::default();
+                self.settings.current.board = board::Board::default();
+                self.board_ui.fit_next_frame();
             }
         });
     }
@@ -500,202 +517,253 @@ impl App {
         self.show_audio = open;
     }
 
-    fn rack(&mut self, ui: &mut egui::Ui) {
-        let defaults = Params::default();
-        let p = &mut self.settings.current.params;
-        let mut pick_nam = false;
-        let mut pick_ir = false;
-        let mut default_ir = false;
-        let mut clear_nam = false;
-
-        ui.horizontal(|ui| {
-            pedal(ui, "Entrée", None, |ui| {
-                meter(ui, self.meters.0, "in");
-                knob_db(ui, "Niveau", &mut p.input_db, -24.0..=24.0);
-            });
-            let tuner_title = if p.tuner { "Accordeur (sortie coupée)" } else { "Accordeur" };
-            let shown = if p.tuner { self.pitch } else { None };
-            let a4 = &mut self.settings.a4;
-            pedal(ui, tuner_title, Some(&mut p.tuner), |ui| {
-                tuner_display(ui, shown, a4);
-            });
-            pedal(ui, "Sortie", None, |ui| {
-                knob_db(ui, "Volume", &mut p.output_db, -60.0..=12.0);
-                meter(ui, self.meters.1, "out");
-            });
-        });
-        ui.add_space(8.0);
-
-        ui.horizontal_wrapped(|ui| {
-            pedal(ui, "Noise gate", Some(&mut p.gate.on), |ui| {
-                knob(ui, "Seuil", &mut p.gate.threshold_db, -90.0..=-20.0, defaults.gate.threshold_db, |v| format!("{v:.0} dB"));
-                knob(ui, "Relâche", &mut p.gate.release_ms, 20.0..=500.0, defaults.gate.release_ms, |v| format!("{v:.0} ms"));
-            });
-            pedal(ui, "Compresseur", Some(&mut p.comp.on), |ui| {
-                knob10(ui, "Sustain", &mut p.comp.sustain, defaults.comp.sustain);
-                knob10(ui, "Attaque", &mut p.comp.attack, defaults.comp.attack);
-                knob_db(ui, "Niveau", &mut p.comp.level_db, -12.0..=12.0);
-            });
-            pedal(ui, "Overdrive", Some(&mut p.drive.on), |ui| {
-                knob10(ui, "Drive", &mut p.drive.drive, defaults.drive.drive);
-                knob10(ui, "Tonalité", &mut p.drive.tone, defaults.drive.tone);
-                knob_db(ui, "Niveau", &mut p.drive.level_db, -12.0..=12.0);
-            });
-        });
-        ui.add_space(8.0);
-
-        pedal(ui, "Ampli", None, |ui| {
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut p.amp.source, AmpSource::Builtin, "Ampli intégré");
-                    ui.selectable_value(&mut p.amp.source, AmpSource::Nam, "Capture NAM");
-                    ui.selectable_value(&mut p.amp.source, AmpSource::Off, "Aucun");
-                });
-                ui.add_space(6.0);
-                match p.amp.source {
-                    AmpSource::Builtin => {
-                        ui.horizontal(|ui| {
-                            ui.label("Canal");
-                            ui.selectable_value(&mut p.amp.channel, Channel::Clean, "Clair");
-                            ui.selectable_value(&mut p.amp.channel, Channel::Crunch, "Crunch");
-                            ui.selectable_value(&mut p.amp.channel, Channel::Lead, "Lead");
-                        });
-                        ui.horizontal(|ui| {
-                            let a = &mut p.amp;
-                            let d = defaults.amp;
-                            knob10(ui, "Gain", &mut a.gain, d.gain);
-                            knob10(ui, "Graves", &mut a.bass, d.bass);
-                            knob10(ui, "Médiums", &mut a.mid, d.mid);
-                            knob10(ui, "Aigus", &mut a.treble, d.treble);
-                            knob10(ui, "Présence", &mut a.presence, d.presence);
-                            knob10(ui, "Master", &mut a.master, d.master);
-                        });
-                    }
-                    AmpSource::Nam => {
-                        ui.horizontal(|ui| {
-                            if ui.button("Charger une capture .nam…").clicked() {
-                                pick_nam = true;
-                            }
-                            if ui.add_enabled(self.settings.current.nam.is_some(), egui::Button::new("Retirer")).clicked() {
-                                clear_nam = true;
-                            }
-                            ui.label(&self.nam_status);
-                        });
-                        if self.nam_has_cab {
-                            ui.label(RichText::new("Cette capture contient son baffle.").color(DIM).small());
-                        }
-                        ui.horizontal(|ui| {
-                            knob_db(ui, "Entrée", &mut p.amp.nam_input_db, -24.0..=24.0);
-                            knob_db(ui, "Sortie", &mut p.amp.nam_output_db, -24.0..=24.0);
-                        });
-                    }
-                    AmpSource::Off => {
-                        ui.label(RichText::new("Le son passe directement au baffle.").color(DIM));
+    /// Actions demandées par le pédalier ou les panneaux.
+    fn run_actions(&mut self, actions: Vec<Action>) {
+        for a in actions {
+            match a {
+                Action::PickNam => {
+                    if let Some(path) = rfd::FileDialog::new().add_filter("Capture NAM", &["nam"]).pick_file() {
+                        self.load_nam(path);
                     }
                 }
-            });
-        });
-        ui.add_space(8.0);
-
-        ui.horizontal_wrapped(|ui| {
-            pedal(ui, "Baffle", Some(&mut p.cab.on), |ui| {
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button("Charger une IR .wav…").clicked() {
-                            pick_ir = true;
+                Action::PickIr => {
+                    if let Some(path) = rfd::FileDialog::new().add_filter("Réponse impulsionnelle", &["wav"]).pick_file() {
+                        self.load_ir(path);
+                    }
+                }
+                Action::DefaultIr => {
+                    self.settings.current.ir = None;
+                    self.ir_status = "Baffle intégré".into();
+                    if let Some(a) = &mut self.audio {
+                        a.handle.load_ir(None);
+                    }
+                }
+                Action::InputChannel(c) => {
+                    if self.settings.audio.input_channel != c {
+                        self.settings.audio.input_channel = c;
+                        if self.audio.is_some() {
+                            self.start_audio();
                         }
-                        if ui.add_enabled(self.settings.current.ir.is_some(), egui::Button::new("Baffle intégré")).clicked() {
-                            default_ir = true;
-                        }
-                    });
-                    ui.label(RichText::new(&self.ir_status).color(DIM));
-                });
-                knob_db(ui, "Niveau", &mut p.cab.level_db, -24.0..=12.0);
-            });
-            pedal(ui, "Égaliseur", Some(&mut p.eq.on), |ui| {
-                knob_db(ui, "110 Hz", &mut p.eq.low_db, -12.0..=12.0);
-                knob_db(ui, "400 Hz", &mut p.eq.low_mid_db, -12.0..=12.0);
-                knob_db(ui, "1,6 kHz", &mut p.eq.high_mid_db, -12.0..=12.0);
-                knob_db(ui, "4,5 kHz", &mut p.eq.high_db, -12.0..=12.0);
-            });
-        });
-        ui.add_space(8.0);
-
-        ui.horizontal_wrapped(|ui| {
-            pedal(ui, "Chorus", Some(&mut p.chorus.on), |ui| {
-                knob(ui, "Vitesse", &mut p.chorus.rate_hz, 0.1..=5.0, defaults.chorus.rate_hz, |v| format!("{v:.2} Hz"));
-                knob10(ui, "Profondeur", &mut p.chorus.depth, defaults.chorus.depth);
-                knob10(ui, "Mélange", &mut p.chorus.mix, defaults.chorus.mix);
-            });
-            pedal(ui, "Delay", Some(&mut p.delay.on), |ui| {
-                knob(ui, "Temps", &mut p.delay.time_ms, 20.0..=1500.0, defaults.delay.time_ms, |v| format!("{v:.0} ms"));
-                knob(ui, "Répétitions", &mut p.delay.feedback, 0.0..=0.95, defaults.delay.feedback, |v| format!("{:.0} %", v * 100.0));
-                knob10(ui, "Tonalité", &mut p.delay.tone, defaults.delay.tone);
-                knob10(ui, "Mélange", &mut p.delay.mix, defaults.delay.mix);
-            });
-            pedal(ui, "Réverbération", Some(&mut p.reverb.on), |ui| {
-                knob10(ui, "Durée", &mut p.reverb.decay, defaults.reverb.decay);
-                knob10(ui, "Tonalité", &mut p.reverb.tone, defaults.reverb.tone);
-                knob10(ui, "Mélange", &mut p.reverb.mix, defaults.reverb.mix);
-            });
-        });
-
-        if pick_nam {
-            if let Some(path) = rfd::FileDialog::new().add_filter("Capture NAM", &["nam"]).pick_file() {
-                self.load_nam(path);
-            }
-        }
-        if clear_nam {
-            self.settings.current.nam = None;
-            self.nam_status = "Aucune capture".into();
-            self.nam_has_cab = false;
-            if let Some(a) = &mut self.audio {
-                a.handle.load_nam(None);
-            }
-        }
-        if pick_ir {
-            if let Some(path) = rfd::FileDialog::new().add_filter("Réponse impulsionnelle", &["wav"]).pick_file() {
-                self.load_ir(path);
-            }
-        }
-        if default_ir {
-            self.settings.current.ir = None;
-            self.ir_status = "Baffle intégré".into();
-            if let Some(a) = &mut self.audio {
-                a.handle.load_ir(None);
+                    }
+                }
+                Action::OpenAudio => self.show_audio = true,
             }
         }
     }
+
+    fn input_count(&self) -> u16 {
+        let cfg = &self.settings.audio;
+        self.devices.iter().find(|d| d.name == cfg.input).map_or(2, |d| d.inputs.max(1))
+    }
+
+    fn board(&mut self, ui: &mut egui::Ui) {
+        let nam = if self.settings.current.nam.is_some() { self.nam_status.clone() } else { String::new() };
+        let ir = if self.settings.current.ir.is_some() { self.ir_status.clone() } else { String::new() };
+        let inputs = self.input_count();
+        let cur = &mut self.settings.current;
+        let mut cx = board::Ctx {
+            board: &mut cur.board,
+            params: &mut cur.params,
+            meters: self.meters,
+            pitch: self.pitch,
+            a4: &mut self.settings.a4,
+            input_channel: self.settings.audio.input_channel,
+            inputs,
+            ir_name: &ir,
+            nam_name: &nam,
+            actions: vec![],
+        };
+        if board::show(ui, &mut self.board_ui, &mut cx) {
+            ui.ctx().request_repaint();
+        }
+        let actions = std::mem::take(&mut cx.actions);
+        self.run_actions(actions);
+    }
+
+    /// Panneau de gauche : les pédales, avec ce qu'elles font.
+    fn pedals_panel(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("PÉDALES").strong().size(16.0).color(ACCENT));
+        ui.label(RichText::new("Glisse une pédale sur la planche, ou utilise « Ajouter ». Survole un bouton pour savoir ce qu'il fait.").small().color(DIM));
+        ui.add_space(6.0);
+        let mut actions = vec![];
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for kind in Kind::PEDALS {
+                let on_board = self.settings.current.board.has(kind);
+                let params = self.settings.current.params;
+                card(ui, |ui| {
+                    let l = look(kind);
+                    ui.horizontal(|ui| {
+                        ui.dnd_drag_source(egui::Id::unique(("drag", kind)), kind, |ui| {
+                            board::thumbnail(ui, kind, &params, 96.0);
+                        })
+                        .response
+                        .on_hover_text("Glisser sur la planche");
+                        ui.add_space(6.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(l.name).strong().size(17.0));
+                            ui.label(RichText::new(l.label).small().color(DIM));
+                            ui.add_space(4.0);
+                            ui.label(l.summary);
+                        });
+                    });
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("💡 {}", l.tip)).italics().color(Color32::from_gray(185)));
+                    let mut copy = params;
+                    let ks = knobs(kind, &mut copy);
+                    if !ks.is_empty() {
+                        egui::CollapsingHeader::new(RichText::new("Les réglages").strong())
+                            .id_salt(("knobs", kind))
+                            .show(ui, |ui| {
+                                for k in ks {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(RichText::new(k.label).strong().color(ACCENT));
+                                        ui.label(k.desc);
+                                    });
+                                }
+                            });
+                    }
+                    ui.horizontal(|ui| {
+                        if on_board {
+                            ui.label(RichText::new("Sur le pédalier ✓").color(Color32::from_rgb(120, 210, 130)));
+                            if ui.small_button("Retirer").clicked() {
+                                actions.push((kind, false));
+                            }
+                        } else if ui.button("Ajouter au pédalier").clicked() {
+                            actions.push((kind, true));
+                        }
+                    });
+                });
+            }
+        });
+        for (kind, add) in actions {
+            let b = &mut self.settings.current.board;
+            if add {
+                b.insert(kind, None);
+            } else {
+                b.remove(kind);
+                if kind == Kind::Tuner {
+                    self.settings.current.params.tuner = false;
+                }
+            }
+        }
+    }
+
+    /// Panneau de droite : les amplis et le baffle.
+    fn amps_panel(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("AMPLIS").strong().size(16.0).color(ACCENT));
+        ui.label(RichText::new("Choisis la tête sur laquelle la chaîne se branche. Ses réglages se font sur la planche.").small().color(DIM));
+        ui.add_space(6.0);
+        let mut actions = vec![];
+        let mut plug = None;
+        let mut cab = None;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let p = self.settings.current.params;
+            let amp_on_board = self.settings.current.board.has(Kind::Fx(Node::Amp));
+            for m in AMPS {
+                let a = amp_look(m);
+                let active = amp_on_board && current_amp(&p) == m;
+                card(ui, |ui| {
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::hover());
+                    let painter = ui.painter_at(r);
+                    painter.rect_filled(r, 4.0, a.grille);
+                    let strip = egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - 10.0), r.max);
+                    painter.rect_filled(strip, 2.0, a.panel);
+                    painter.text(r.center() - egui::vec2(0.0, 5.0), egui::Align2::CENTER_CENTER, a.name, egui::FontId::proportional(18.0), Color32::from_rgb(244, 234, 206));
+                    ui.label(RichText::new(a.style).strong());
+                    ui.label(a.sound);
+                    ui.label(RichText::new(format!("🎸 {}", a.for_what)).italics().color(Color32::from_gray(185)));
+                    if m == AmpModel::Nam {
+                        let name = if self.settings.current.nam.is_some() { self.nam_status.as_str() } else { "Aucune capture chargée" };
+                        ui.label(RichText::new(name).color(DIM));
+                        if self.nam_has_cab {
+                            ui.label(RichText::new("Cette capture contient son baffle : éteins le baffle (Cabinet).").small().color(DIM));
+                        }
+                    }
+                    let mut copy = p;
+                    board::select_amp(&mut copy, m);
+                    egui::CollapsingHeader::new(RichText::new("Les réglages").strong())
+                        .id_salt(("amp-knobs", a.name))
+                        .show(ui, |ui| {
+                            for k in knobs(Kind::Fx(Node::Amp), &mut copy) {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(k.label).strong().color(ACCENT));
+                                    ui.label(k.desc);
+                                });
+                            }
+                        });
+                    ui.horizontal(|ui| {
+                        if active {
+                            ui.label(RichText::new("Branché ✓").color(Color32::from_rgb(120, 210, 130)));
+                        } else if ui.button("Brancher cet ampli").clicked() {
+                            plug = Some(m);
+                        }
+                        if m == AmpModel::Nam && ui.button("Charger une capture…").clicked() {
+                            plug = Some(m);
+                            actions.push(Action::PickNam);
+                        }
+                    });
+                });
+            }
+
+            ui.add_space(8.0);
+            ui.label(RichText::new("BAFFLE").strong().size(16.0).color(ACCENT));
+            let l = look(Kind::Fx(Node::Cab));
+            card(ui, |ui| {
+                ui.label(RichText::new(l.name).strong().size(17.0));
+                ui.label(l.summary);
+                ui.label(RichText::new(format!("💡 {}", l.tip)).italics().color(Color32::from_gray(185)));
+                let name = if self.settings.current.ir.is_some() { self.ir_status.as_str() } else { "Baffle intégré" };
+                ui.label(RichText::new(format!("Son : {name}")).color(DIM));
+                ui.horizontal(|ui| {
+                    if ui.button("Charger une IR .wav…").clicked() {
+                        actions.push(Action::PickIr);
+                    }
+                    if ui.add_enabled(self.settings.current.ir.is_some(), egui::Button::new("Baffle intégré")).clicked() {
+                        actions.push(Action::DefaultIr);
+                    }
+                });
+                let has = self.settings.current.board.has(Kind::Fx(Node::Cab));
+                if has {
+                    if ui.small_button("Retirer du pédalier").clicked() {
+                        cab = Some(false);
+                    }
+                } else if ui.button("Ajouter au pédalier").clicked() {
+                    cab = Some(true);
+                }
+            });
+        });
+        let cur = &mut self.settings.current;
+        if let Some(m) = plug {
+            board::select_amp(&mut cur.params, m);
+            cur.board.insert(Kind::Fx(Node::Amp), None);
+        }
+        match cab {
+            Some(true) => cur.board.insert(Kind::Fx(Node::Cab), None),
+            Some(false) => cur.board.remove(Kind::Fx(Node::Cab)),
+            None => {}
+        }
+        self.run_actions(actions);
+    }
+}
+
+/// Carte d'un panneau latéral.
+fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(Color32::from_rgb(30, 31, 35))
+        .stroke(egui::Stroke::new(1.0, Color32::from_gray(52)))
+        .corner_radius(8)
+        .inner_margin(10.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            body(ui);
+        });
+    ui.add_space(8.0);
 }
 
 fn file_name(p: &std::path::Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
-fn tuner_display(ui: &mut egui::Ui, pitch: Option<Pitch>, a4: &mut f32) {
-    ui.vertical(|ui| {
-        ui.set_min_width(240.0);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(240.0, 64.0), egui::Sense::hover());
-        let p = ui.painter_at(rect);
-        let (note, cents) = match pitch {
-            Some(x) => (format!("{}{}", x.note, x.octave), Some(x.cents)),
-            None => ("—".to_string(), None),
-        };
-        let in_tune = cents.is_some_and(|c| c.abs() < 3.0);
-        let color = if in_tune { Color32::from_rgb(90, 220, 120) } else { Color32::WHITE };
-        p.text(rect.center_top() + egui::vec2(0.0, 20.0), egui::Align2::CENTER_CENTER, note, egui::FontId::proportional(30.0), color);
-        let bar_y = rect.bottom() - 12.0;
-        p.line_segment([egui::pos2(rect.left() + 10.0, bar_y), egui::pos2(rect.right() - 10.0, bar_y)], egui::Stroke::new(2.0, Color32::from_gray(70)));
-        p.line_segment([egui::pos2(rect.center().x, bar_y - 8.0), egui::pos2(rect.center().x, bar_y + 8.0)], egui::Stroke::new(2.0, Color32::from_gray(140)));
-        if let Some(c) = cents {
-            let x = rect.center().x + c.clamp(-50.0, 50.0) / 50.0 * (rect.width() / 2.0 - 10.0);
-            p.circle_filled(egui::pos2(x, bar_y), 6.0, if in_tune { color } else { ACCENT });
-        }
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(cents.map_or(String::new(), |c| format!("{c:+.0} cents"))).color(DIM));
-            ui.add(egui::DragValue::new(a4).range(430.0..=450.0).speed(0.1).prefix("La = ").suffix(" Hz"));
-        });
-    });
 }
 
 impl eframe::App for App {
@@ -723,9 +791,23 @@ impl eframe::App for App {
                 });
             });
         }
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.rack(ui));
-        });
+        if self.show_pedals {
+            egui::Panel::left("pedals")
+                .resizable(true)
+                .default_size(320.0)
+                .size_range(240.0..=520.0)
+                .show(ui, |ui| self.pedals_panel(ui));
+        }
+        if self.show_amps {
+            egui::Panel::right("amps")
+                .resizable(true)
+                .default_size(320.0)
+                .size_range(240.0..=520.0)
+                .show(ui, |ui| self.amps_panel(ui));
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(Color32::from_rgb(40, 26, 16)))
+            .show(ui, |ui| self.board(ui));
         self.audio_window(&ctx);
         if self.audio.is_some() || self.loading > 0 || self.show_audio {
             // Vu-mètres et accordeur vivants.

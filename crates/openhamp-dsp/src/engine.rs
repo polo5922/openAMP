@@ -4,7 +4,7 @@ use crate::dynamics::{Compressor, Drive, Gate, Limiter};
 use crate::filters::{Biquad, Coefs, Smooth};
 use crate::modulation::{Chorus, Delay};
 use crate::reverb::Reverb;
-use crate::{db_to_lin, ir, AmpSource, Params};
+use crate::{db_to_lin, ir, AmpSource, Node, Params};
 use nam_rs::Model;
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -105,8 +105,8 @@ pub struct Engine {
     drive_mix: Smooth,
     amp: Amp,
     nam: Option<Box<NamAmp>>,
-    nam_in: Smooth,
-    nam_out: Smooth,
+    amp_in: Smooth,
+    amp_out: Smooth,
     nam_dc: Biquad,
     /// Source réellement jouée ; change uniquement sortie coupée.
     source: AmpSource,
@@ -121,7 +121,8 @@ pub struct Engine {
     /// Coupure brève qui masque un changement d'ampli ou de baffle.
     duck: Smooth,
     limiter: Limiter,
-    buf: [f32; MAX_BLOCK],
+    left: [f32; MAX_BLOCK],
+    right: [f32; MAX_BLOCK],
 }
 
 impl Engine {
@@ -149,8 +150,8 @@ impl Engine {
             drive_mix: flag(),
             amp: Amp::new(sr),
             nam: None,
-            nam_in: Smooth::new(1.0, sr, 20.0),
-            nam_out: Smooth::new(1.0, sr, 20.0),
+            amp_in: Smooth::new(1.0, sr, 20.0),
+            amp_out: Smooth::new(1.0, sr, 20.0),
             nam_dc: Biquad::new(Coefs::highpass(sr, 10.0, 0.707)),
             source: params.amp.source,
             cab: Box::new(Convolver::new(&ir::default_cab(sr))),
@@ -163,7 +164,8 @@ impl Engine {
             output: Smooth::new(0.0, sr, 30.0),
             duck: Smooth::new(1.0, sr, 4.0),
             limiter: Limiter::new(sr),
-            buf: [0.0; MAX_BLOCK],
+            left: [0.0; MAX_BLOCK],
+            right: [0.0; MAX_BLOCK],
         };
         e.amp.set_channel(params.amp.channel);
         e.apply(params);
@@ -182,7 +184,8 @@ impl Engine {
         let on = |b: bool| if b { 1.0 } else { 0.0 };
         self.params = p;
         self.input.set(db_to_lin(p.input_db));
-        self.output.set(if p.tuner { 0.0 } else { db_to_lin(p.output_db) });
+        let muted = p.tuner || !p.chain.complete;
+        self.output.set(if muted { 0.0 } else { db_to_lin(p.output_db) });
         self.gate.set(&p.gate);
         self.gate_mix.set(on(p.gate.on));
         self.comp.set(&p.comp);
@@ -190,8 +193,8 @@ impl Engine {
         self.drive.set(&p.drive);
         self.drive_mix.set(on(p.drive.on));
         self.amp.set(&p.amp);
-        self.nam_in.set(db_to_lin(p.amp.nam_input_db));
-        self.nam_out.set(db_to_lin(p.amp.nam_output_db));
+        self.amp_in.set(db_to_lin(p.amp.input_db));
+        self.amp_out.set(db_to_lin(p.amp.output_db));
         self.cab_mix.set(on(p.cab.on));
         self.cab_level.set(db_to_lin(p.cab.level_db));
         let g = |db: f32| if p.eq.on { db } else { 0.0 };
@@ -250,61 +253,119 @@ impl Engine {
 
     fn block(&mut self, input: &[f32], left: &mut [f32], right: &mut [f32]) {
         self.update();
+        let n = input.len();
         let mut peak_in = 0.0f32;
-        for (b, &x) in self.buf.iter_mut().zip(input) {
+        for (b, &x) in self.left.iter_mut().zip(input) {
             let x = if x.is_finite() { x } else { 0.0 };
             if self.params.tuner {
                 let _ = self.tuner.push(x);
             }
             let x = x * self.input.next();
             peak_in = peak_in.max(x.abs());
-
-            let gated = self.gate.tick(x);
-            let mut x = x + (gated - x) * self.gate_mix.next();
-            let mix = self.comp_mix.next();
-            if !self.comp_mix.is_off() {
-                x += (self.comp.tick(x) - x) * mix;
-            }
-            let mix = self.drive_mix.next();
-            if !self.drive_mix.is_off() {
-                x += (self.drive.tick(x) - x) * mix;
-            }
             *b = x;
         }
 
-        let buf = &mut self.buf[..input.len()];
-        match (self.source, &mut self.nam) {
-            (AmpSource::Builtin, _) => buf.iter_mut().for_each(|x| *x = self.amp.tick(*x)),
-            (AmpSource::Nam, Some(nam)) => {
-                buf.iter_mut().for_each(|x| *x *= self.nam_in.next());
-                nam.model.process_buffer(buf);
-                for x in buf.iter_mut() {
-                    *x = self.nam_dc.tick(*x) * nam.gain * self.nam_out.next();
+        // Le signal reste mono jusqu'au premier effet stéréo ; un effet mono
+        // placé ensuite reçoit la somme des deux côtés, comme une vraie pédale.
+        let mut stereo = false;
+        let chain = self.params.chain;
+        for &node in chain.nodes() {
+            if node.is_stereo() {
+                if !stereo {
+                    self.right[..n].copy_from_slice(&self.left[..n]);
+                    stereo = true;
                 }
+            } else if stereo {
+                for (l, r) in self.left[..n].iter_mut().zip(&self.right[..n]) {
+                    *l = 0.5 * (*l + r);
+                }
+                stereo = false;
             }
-            // Pas de capture chargée : le son direct passe.
-            (AmpSource::Nam, None) | (AmpSource::Off, _) => {}
+            self.run(node, n);
+        }
+        if !stereo {
+            self.right[..n].copy_from_slice(&self.left[..n]);
         }
 
         let mut peak_out = 0.0f32;
-        for ((&mut x, l), r) in buf.iter_mut().zip(left).zip(right) {
-            let wet = self.cab.tick(x) * self.cab_level.next();
-            let mut x = x + (wet - x) * self.cab_mix.next();
-            for f in &mut self.eq {
-                x = f.tick(x);
-            }
-            x *= self.duck.next();
-            let (a, b) = self.chorus.tick(x, x);
-            let (a, b) = self.delay.tick(a, b);
-            let (a, b) = self.reverb.tick(a, b);
-            let g = self.output.next();
-            let (a, b) = self.limiter.tick(a * g, b * g);
+        for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
+            let g = self.output.next() * self.duck.next();
+            let (a, b) = self.limiter.tick(self.left[i] * g, self.right[i] * g);
             peak_out = peak_out.max(a.abs()).max(b.abs());
             (*l, *r) = (a, b);
         }
         Meters::raise(&self.meters.input, peak_in);
         Meters::raise(&self.meters.output, peak_out);
         self.meters.gate_open.store(self.gate.is_open(), Relaxed);
+    }
+
+    /// Passe les `n` premiers échantillons dans un effet.
+    fn run(&mut self, node: Node, n: usize) {
+        let buf = &mut self.left[..n];
+        match node {
+            Node::Gate => {
+                for x in buf {
+                    let g = self.gate.tick(*x);
+                    *x += (g - *x) * self.gate_mix.next();
+                }
+            }
+            Node::Comp => {
+                for x in buf {
+                    let mix = self.comp_mix.next();
+                    if !self.comp_mix.is_off() {
+                        *x += (self.comp.tick(*x) - *x) * mix;
+                    }
+                }
+            }
+            Node::Drive => {
+                for x in buf {
+                    let mix = self.drive_mix.next();
+                    if !self.drive_mix.is_off() {
+                        *x += (self.drive.tick(*x) - *x) * mix;
+                    }
+                }
+            }
+            Node::Amp => match (self.source, &mut self.nam) {
+                (AmpSource::Builtin, _) => {
+                    for x in buf {
+                        let y = self.amp.tick(*x * self.amp_in.next());
+                        *x = y * self.amp_out.next();
+                    }
+                }
+                (AmpSource::Nam, Some(nam)) => {
+                    buf.iter_mut().for_each(|x| *x *= self.amp_in.next());
+                    nam.model.process_buffer(buf);
+                    for x in buf.iter_mut() {
+                        *x = self.nam_dc.tick(*x) * nam.gain * self.amp_out.next();
+                    }
+                }
+                // Pas de capture chargée : le son direct passe.
+                (AmpSource::Nam, None) | (AmpSource::Off, _) => {}
+            },
+            Node::Cab => {
+                for x in buf {
+                    let wet = self.cab.tick(*x) * self.cab_level.next();
+                    *x += (wet - *x) * self.cab_mix.next();
+                }
+            }
+            Node::Eq => {
+                for x in buf {
+                    for f in &mut self.eq {
+                        *x = f.tick(*x);
+                    }
+                }
+            }
+            Node::Chorus | Node::Delay | Node::Reverb => {
+                let right = &mut self.right[..n];
+                for (l, r) in buf.iter_mut().zip(right) {
+                    (*l, *r) = match node {
+                        Node::Chorus => self.chorus.tick(*l, *r),
+                        Node::Delay => self.delay.tick(*l, *r),
+                        _ => self.reverb.tick(*l, *r),
+                    };
+                }
+            }
+        }
     }
 }
 

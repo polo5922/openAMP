@@ -16,6 +16,88 @@ pub enum Channel {
     Lead,
 }
 
+/// Un effet que l'on peut placer dans la chaîne.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Node {
+    Gate,
+    Comp,
+    Drive,
+    Amp,
+    Cab,
+    Eq,
+    Chorus,
+    Delay,
+    Reverb,
+}
+
+impl Node {
+    pub const ALL: [Node; 9] = [
+        Node::Gate,
+        Node::Comp,
+        Node::Drive,
+        Node::Amp,
+        Node::Cab,
+        Node::Eq,
+        Node::Chorus,
+        Node::Delay,
+        Node::Reverb,
+    ];
+    /// Effets qui sortent en stéréo. Un effet mono placé après repasse en mono.
+    pub fn is_stereo(self) -> bool {
+        matches!(self, Node::Chorus | Node::Delay | Node::Reverb)
+    }
+}
+
+/// Ordre des effets entre la guitare et la sortie, chacun au plus une fois.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "ChainRepr", into = "ChainRepr")]
+pub struct Chain {
+    len: u8,
+    nodes: [Node; 9],
+    /// Faux si les câbles n'arrivent pas jusqu'à la sortie : rien ne sort.
+    pub complete: bool,
+}
+
+impl Chain {
+    pub fn new(nodes: &[Node], complete: bool) -> Self {
+        let mut c = Self { len: 0, nodes: [Node::Gate; 9], complete };
+        for &n in nodes {
+            if !c.nodes().contains(&n) && (c.len as usize) < c.nodes.len() {
+                c.nodes[c.len as usize] = n;
+                c.len += 1;
+            }
+        }
+        c
+    }
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes[..self.len as usize]
+    }
+}
+
+impl Default for Chain {
+    fn default() -> Self {
+        Self::new(&Node::ALL, true)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct ChainRepr {
+    nodes: Vec<Node>,
+    complete: bool,
+}
+
+impl From<ChainRepr> for Chain {
+    fn from(r: ChainRepr) -> Self {
+        Chain::new(&r.nodes, r.complete)
+    }
+}
+
+impl From<Chain> for ChainRepr {
+    fn from(c: Chain) -> Self {
+        ChainRepr { nodes: c.nodes().to_vec(), complete: c.complete }
+    }
+}
+
 macro_rules! params {
     ($($(#[$m:meta])* $name:ident { $($(#[$fm:meta])* $field:ident : $ty:ty = $def:expr),* $(,)? })*) => {$(
         $(#[$m])*
@@ -33,6 +115,7 @@ params! {
     Params {
         input_db: f32 = 0.0,
         output_db: f32 = -12.0,
+        chain: Chain = Chain::default(),
         /// Coupe la sortie pendant l'accordage.
         tuner: bool = false,
         gate: GateParams = GateParams::default(),
@@ -57,8 +140,12 @@ params! {
         treble: f32 = 0.6,
         presence: f32 = 0.5,
         master: f32 = 0.4,
-        nam_input_db: f32 = 0.0,
-        nam_output_db: f32 = 0.0,
+        /// Niveau envoyé dans l'ampli (intégré ou capture).
+        #[serde(alias = "nam_input_db")]
+        input_db: f32 = 0.0,
+        /// Niveau à la sortie de l'ampli.
+        #[serde(alias = "nam_output_db")]
+        output_db: f32 = 0.0,
     }
     CabParams { on: bool = true, level_db: f32 = 0.0 }
     EqParams {

@@ -1,5 +1,6 @@
 //! Réglages et presets, enregistrés en JSON dans %APPDATA%\OpenHamp.
 
+use crate::board::Board;
 use openhamp_audio::AudioConfig;
 use openhamp_dsp::Params;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,8 @@ pub struct Preset {
     pub params: Params,
     pub nam: Option<PathBuf>,
     pub ir: Option<PathBuf>,
+    /// Appareils posés et câbles : l'ordre de la chaîne en découle.
+    pub board: Board,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

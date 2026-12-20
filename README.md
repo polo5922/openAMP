@@ -44,15 +44,35 @@ cargo run --release -p openhamp-app
 1. Au premier lancement, la fenêtre « Réglages audio » s'ouvre. Choisis ASIO, ta
    carte, l'entrée où la guitare est branchée, puis « Démarrer le son ».
    Ensuite, le son redémarre tout seul à chaque lancement.
-2. Les boutons se règlent en glissant vers le haut ou le bas. Maj donne un réglage
-   fin, et un double-clic revient à la valeur par défaut.
-3. Un clic sur la diode ou le nom d'une pédale l'allume ou l'éteint.
-4. L'accordeur coupe la sortie tant qu'il est allumé.
-5. Pour un ampli capturé, choisis « Capture NAM » puis charge un fichier `.nam`.
-   La capture doit avoir la même fréquence que la carte, souvent 48 kHz.
-6. Pour un baffle, « Charger une IR .wav ». Si la capture NAM contient déjà le
+2. L'écran est en trois parties : les pédales à gauche, la planche en bois au
+   milieu, les amplis à droite. Les boutons « Pédales » et « Amplis » de la
+   barre du haut masquent ou affichent les panneaux latéraux.
+3. Sur la planche, le câble de la guitare part du bloc GUITARE et va jusqu'à la
+   SORTIE. L'ordre des appareils est celui des câbles : glisse depuis une prise
+   pour brancher, ou tire un câble existant pour le débrancher. Tant que la
+   chaîne n'arrive pas à la SORTIE, le son est coupé.
+4. Clic droit sur le câble de la guitare (ou sur le bloc GUITARE) : choix de
+   l'entrée de la carte et du niveau. Clic droit sur un appareil : ses options
+   et « Retirer du pédalier ». Clic droit sur un câble : « Débrancher ».
+5. Molette ou pincement du pavé tactile : zoom. Glisser le fond : déplacer.
+   Double-clic, ou le bouton « Tout » en bas à droite : voir tout le pédalier.
+   Les boutons − et + zooment aussi, et le pourcentage revient à 100 %.
+6. Une pédale s'ajoute en la glissant depuis le panneau de gauche, ou avec
+   « Ajouter au pédalier ». Chaque fiche explique l'effet et chaque bouton.
+7. Les boutons se règlent en glissant vers le haut ou le bas. Maj donne un réglage
+   fin, un double-clic revient à la valeur par défaut, et le survol explique le
+   réglage. Le gros interrupteur au pied allume ou éteint la pédale.
+8. L'accordeur affiche la corde la plus proche (E A D G B E, de la 6e à la 1re)
+   et coupe la sortie tant qu'il est allumé.
+9. Le panneau de droite décrit chaque ampli (style, son, usages). « Brancher cet
+   ampli » le met sur la planche. Pour un ampli capturé, choisis « Capture NAM »
+   puis charge un fichier `.nam`. La capture doit avoir la même fréquence que la
+   carte, souvent 48 kHz. Les réglages Entrée et Sortie de l'ampli ajustent le
+   niveau qui entre dans l'ampli et celui qui en sort.
+10. Pour un baffle, « Charger une IR .wav ». Si la capture NAM contient déjà le
    baffle, éteins le bloc Baffle.
-7. Les presets gardent les réglages et les chemins de la capture et de l'IR.
+11. Les presets gardent les réglages, la planche (appareils, positions, câbles)
+   et les chemins de la capture et de l'IR.
 
 Réglages et presets sont dans `%APPDATA%\OpenHamp`.
 
