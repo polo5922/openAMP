@@ -3,6 +3,7 @@
 mod board;
 mod catalog;
 mod store;
+mod tab;
 mod widgets;
 
 use eframe::egui::{self, Color32, RichText};
@@ -73,6 +74,7 @@ struct App {
     board_ui: BoardUi,
     show_pedals: bool,
     show_amps: bool,
+    tab: tab::TabPanel,
 }
 
 impl App {
@@ -107,6 +109,7 @@ impl App {
             board_ui: BoardUi::default(),
             show_pedals: true,
             show_amps: true,
+            tab: tab::TabPanel::default(),
             settings,
         };
         if app.settings.autostart && !app.settings.audio.input.is_empty() {
@@ -364,6 +367,8 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.toggle_value(&mut self.show_amps, "Amplis ◨");
                 ui.toggle_value(&mut self.show_pedals, "◧ Pédales");
+                ui.toggle_value(&mut self.tab.open, "♫ Tablature")
+                    .on_hover_text("Afficher Songsterr en haut de la fenêtre (F2)");
                 if ui.button("⚙ Réglages audio").clicked() {
                     self.show_audio = !self.show_audio;
                 }
@@ -772,7 +777,7 @@ fn file_name(p: &std::path::Path) -> String {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.tick();
         let ctx = ui.ctx().clone();
         egui::Panel::top("top").show(ui, |ui| {
@@ -781,6 +786,17 @@ impl eframe::App for App {
             self.preset_bar(ui);
             ui.add_space(4.0);
         });
+        if ctx.input(|i| i.key_pressed(egui::Key::F2)) {
+            self.tab.open = !self.tab.open;
+        }
+        if self.tab.open {
+            egui::Panel::top("tab")
+                .resizable(true)
+                .default_size(380.0)
+                .size_range(160.0..=900.0)
+                .show(ui, |ui| self.tab.ui(ui, frame));
+        }
+        self.tab.release_focus(&ctx);
         if self.error.is_some() || self.notice.is_some() {
             egui::Panel::bottom("messages").show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -818,6 +834,10 @@ impl eframe::App for App {
             // Vu-mètres et accordeur vivants.
             ctx.request_repaint_after(Duration::from_millis(16));
         }
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        self.tab.place(ctx, output);
     }
 
     fn on_exit(&mut self) {

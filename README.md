@@ -34,6 +34,8 @@ puis « Exécuter quand même ».
   des câbles est l'ordre du son. Zoom à la molette ou au pincement.
 - **Accordeur** sur les cordes E A D G B E. Il coupe la sortie pendant qu'il est
   allumé.
+- **Tablatures Songsterr** dans un bandeau en haut de la fenêtre (bouton
+  « Tablature » ou F2), avec une recherche de morceaux intégrée.
 - **Presets « à la manière de »** grands groupes de rock : AC/DC, Metallica,
   Guns N' Roses, Aerosmith, Led Zeppelin, Pink Floyd, Van Halen, Nirvana, Queen et
   Red Hot Chili Peppers.
@@ -129,6 +131,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 11. Les presets gardent les réglages, la planche (appareils, positions, câbles)
    et les chemins de la capture et de l'IR.
 
+### Tablature
+
+Le bouton « ♫ Tablature » (ou F2) ouvre le site [Songsterr](https://www.songsterr.com)
+en haut de la fenêtre. On peut agrandir le bandeau en tirant son bord du bas.
+Le champ de recherche interroge l'API publique de Songsterr. Un clic sur un
+résultat ouvre la tablature sur sa piste de guitare la plus jouée ; les morceaux
+grisés n'ont pas de piste de guitare.
+
+C'est le vrai site, dans une vue web Microsoft Edge WebView2, déjà présente sur
+Windows 10 et 11. On s'y connecte une fois avec son compte, et la connexion
+reste enregistrée dans `%APPDATA%\openAMP\webview`. Avec un abonnement Plus,
+la lecture synchronisée, le ralenti et la boucle marchent comme sur le site.
+openAMP ne lit ni ne copie le contenu des tablatures. Le son du lecteur
+Songsterr passe par la sortie Windows habituelle, pas par ASIO : règle son
+volume dans le mélangeur de Windows. openAMP n'a aucun lien avec Songsterr.
+
 Réglages et presets sont dans `%APPDATA%\openAMP`. Au premier lancement, l'app
 y ajoute des presets « à la manière de » grands groupes de rock, faits avec
 l'ampli intégré : ACDC Rythmique et Solo, Metallica Rythmique, Guns N Roses Solo,
@@ -161,5 +179,5 @@ cargo run --release -p openamp-audio --example stability -- 20 64
 
 GPL v3 (voir `LICENSE`). Les exe de la release contiennent le SDK ASIO de
 Steinberg, utilisé sous sa licence GPL v3. ASIO est une marque de Steinberg Media
-Technologies GmbH. Les noms de groupes cités servent à décrire un style de son :
+Technologies GmbH. Songsterr est une marque de ses propriétaires. Les noms de groupes cités servent à décrire un style de son :
 ce sont des marques de leurs propriétaires.
