@@ -5,6 +5,7 @@
 //! chemin est envoyé au moteur.
 
 use crate::catalog::*;
+use crate::gear::{self, face, Face, Img, INPUT_SIZE, OUTPUT_SIZE};
 use crate::widgets::{meter_bar, DIM};
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, ColorImage, CornerRadius, FontId, Id, Painter, Pos2, Rect,
@@ -186,8 +187,6 @@ impl Board {
 
 // ---------------------------------------------------------------- géométrie
 
-const INPUT_SIZE: Vec2 = vec2(104.0, 156.0);
-const OUTPUT_SIZE: Vec2 = vec2(116.0, 176.0);
 const JACK_Y: f32 = 50.0;
 
 pub fn size(kind: Kind) -> Vec2 {
@@ -938,31 +937,41 @@ fn shade(c: Color32, k: f32) -> Color32 {
     Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
 }
 
-fn enclosure(p: &Painter, view: &View, r: Rect, color: Color32, round: f32) {
-    let cr = CornerRadius::same(view.d(round) as u8);
-    p.rect_filled(r.translate(vec2(4.0, 7.0) * view.z), cr, Color32::from_black_alpha(110));
-    p.rect_filled(r, cr, shade(color, 0.62));
-    let inner = r.shrink(view.d(2.0));
-    p.rect_filled(inner, cr, color);
-    let mut top = inner;
-    top.max.y = inner.min.y + inner.height() * 0.45;
-    p.rect_filled(top, cr, Color32::from_white_alpha(14));
-    let mut bot = inner;
-    bot.min.y = inner.max.y - view.d(10.0);
-    p.rect_filled(bot, cr, Color32::from_black_alpha(30));
-}
-
-fn screw(p: &Painter, view: &View, c: Pos2) {
-    p.circle_filled(c, view.d(3.4), Color32::from_gray(110));
-    p.circle_filled(c, view.d(2.8), Color32::from_gray(170));
-    let d = vec2(1.0, -0.6).normalized() * view.d(2.4);
-    p.line_segment([c - d, c + d], Stroke::new(view.d(0.9), Color32::from_gray(80)));
-}
-
 fn socket(p: &Painter, view: &View, c: Pos2) {
-    p.circle_filled(c, view.d(7.5), Color32::from_gray(40));
-    p.circle_filled(c, view.d(6.0), Color32::from_gray(150));
-    p.circle_filled(c, view.d(3.2), Color32::from_gray(15));
+    gear::paint_socket(p, c, view.d(8.5));
+}
+
+/// Texte peint, cerné d'un contour pour rester lisible sur les décors.
+fn stamp(p: &Painter, c: Pos2, text: &str, font: FontId, fill: Color32, outline: Color32, w: f32) {
+    if outline.a() > 0 {
+        for i in 0..8 {
+            let a = i as f32 * PI / 4.0;
+            p.text(c + vec2(a.cos(), a.sin()) * w, Align2::CENTER_CENTER, text, font.clone(), outline);
+        }
+        p.text(c + vec2(w * 0.6, w * 2.0), Align2::CENTER_CENTER, text, font.clone(), outline);
+    }
+    p.text(c, Align2::CENTER_CENTER, text, font, fill);
+}
+
+/// Signature en relief, légèrement montante, soulignée d'un paraphe.
+fn signature(p: &Painter, view: &View, c: Pos2, text: &str, px: f32, fill: Color32) {
+    const TILT: f32 = -0.07;
+    let font = face(Face::Script, view.d(px));
+    let g = p.layout_no_wrap(text.into(), font, fill);
+    let half = g.size() / 2.0;
+    let rot = |v: Vec2| vec2(v.x * TILT.cos() - v.y * TILT.sin(), v.x * TILT.sin() + v.y * TILT.cos());
+    let d = |x: f32, y: f32| vec2(x, y) * view.z;
+    for (o, col) in [(d(1.6, 2.2), Color32::from_black_alpha(190)), (d(0.6, 0.9), shade(fill, 0.35)), (Vec2::ZERO, fill)] {
+        let at = c + rot(-half) + o;
+        p.add(egui::epaint::TextShape::new(at, g.clone(), fill).with_angle(TILT).with_override_text_color(col));
+        let line: Vec<Pos2> = (0..=16)
+            .map(|i| {
+                let t = i as f32 / 16.0;
+                c + o + rot(vec2(half.x * (2.1 * t - 1.0), half.y * (0.72 - 0.2 * (t * PI).sin())))
+            })
+            .collect();
+        p.add(Shape::line(line, Stroke::new(view.d(1.4), col)));
+    }
 }
 
 pub fn paint_knob(p: &Painter, c: Pos2, r: f32, t: f32, style: KnobStyle, ink: Color32) {
@@ -972,42 +981,48 @@ pub fn paint_knob(p: &Painter, c: Pos2, r: f32, t: f32, style: KnobStyle, ink: C
     for i in 0..11 {
         let b = START + SWEEP * i as f32 / 10.0;
         let u = vec2(b.cos(), b.sin());
-        p.line_segment([c + u * (r * 1.18), c + u * (r * 1.34)], Stroke::new((r * 0.07).max(0.6), ink.gamma_multiply(0.7)));
+        let long = if i % 5 == 0 { 1.42 } else { 1.34 };
+        p.line_segment([c + u * (r * 1.18), c + u * (r * long)], Stroke::new((r * 0.08).max(0.6), ink.gamma_multiply(0.85)));
     }
-    p.circle_filled(c + vec2(r * 0.12, r * 0.22), r * 1.02, Color32::from_black_alpha(90));
+    gear::paint_knob_body(p, c, r, style);
+    let line = |from: f32, to: f32, w: f32, col: Color32| {
+        p.line_segment([c + dir * (r * from), c + dir * (r * to)], Stroke::new((r * w).max(1.0), col));
+    };
+    let white = Color32::from_gray(245);
     match style {
-        KnobStyle::Knurled => {
-            p.circle_filled(c, r, Color32::from_gray(18));
-            for i in 0..28 {
-                let b = i as f32 / 28.0 * 2.0 * PI;
-                let u = vec2(b.cos(), b.sin());
-                p.line_segment([c + u * (r * 0.8), c + u * (r * 0.98)], Stroke::new((r * 0.06).max(0.5), Color32::from_gray(58)));
-            }
-            p.circle_filled(c, r * 0.74, Color32::from_gray(34));
-            p.circle_filled(c - vec2(r, r) * 0.22, r * 0.36, Color32::from_white_alpha(14));
-            p.line_segment([c + dir * (r * 0.18), c + dir * (r * 0.95)], Stroke::new((r * 0.13).max(1.0), Color32::from_gray(240)));
+        KnobStyle::Knurled => line(0.25, 0.97, 0.13, white),
+        KnobStyle::SilverTop => {
+            line(0.56, 0.98, 0.12, white);
+            line(0.2, 0.5, 0.08, Color32::from_gray(40));
         }
-        KnobStyle::Cream => {
-            p.circle_filled(c, r, Color32::from_gray(196));
-            p.circle_stroke(c, r * 0.9, Stroke::new(r * 0.05, Color32::from_gray(150)));
-            p.circle_filled(c, r * 0.7, Color32::from_rgb(236, 226, 198));
-            p.circle_filled(c - vec2(r, r) * 0.2, r * 0.3, Color32::from_white_alpha(50));
-            p.line_segment([c + dir * (r * 0.2), c + dir * (r * 0.68)], Stroke::new((r * 0.12).max(1.0), Color32::from_gray(30)));
-            p.line_segment([c + dir * (r * 0.72), c + dir * (r * 0.98)], Stroke::new((r * 0.1).max(1.0), Color32::from_gray(40)));
+        KnobStyle::GoldTop => {
+            line(0.7, 0.98, 0.13, white);
+            line(0.2, 0.64, 0.09, Color32::from_rgb(60, 36, 10));
         }
-        KnobStyle::Chicken => {
-            p.circle_filled(c, r * 0.95, Color32::from_gray(26));
-            p.circle_stroke(c, r * 0.95, Stroke::new(r * 0.05, Color32::from_gray(70)));
+        KnobStyle::Cream => line(0.15, 0.96, 0.13, Color32::from_rgb(40, 26, 18)),
+        KnobStyle::Chrome => line(0.1, 0.98, 0.15, Color32::from_gray(14)),
+        KnobStyle::Forge => line(0.15, 0.96, 0.16, Color32::from_rgb(255, 84, 40)),
+        KnobStyle::Chicken | KnobStyle::Bone => {
+            // Bec : deux pans, celui tourné vers la lumière est plus clair.
+            let (base, mark) = if style == KnobStyle::Bone {
+                (Color32::from_rgb(238, 220, 180), Color32::from_rgb(50, 30, 18))
+            } else {
+                (Color32::from_gray(58), white)
+            };
             let n = vec2(-dir.y, dir.x);
-            let pts = vec![
-                c + dir * (r * 1.12),
-                c + dir * (r * 0.2) + n * (r * 0.36),
-                c - dir * (r * 0.72) + n * (r * 0.22),
-                c - dir * (r * 0.72) - n * (r * 0.22),
-                c + dir * (r * 0.2) - n * (r * 0.36),
-            ];
-            p.add(Shape::convex_polygon(pts, Color32::from_gray(14), Stroke::new(r * 0.04, Color32::from_gray(60))));
-            p.line_segment([c, c + dir * (r * 1.02)], Stroke::new((r * 0.1).max(0.8), Color32::from_gray(236)));
+            let tip = c + dir * (r * 1.16);
+            let tail = c - dir * (r * 0.84);
+            let drop = vec2(0.08, 0.2) * r;
+            let wing = |s: f32| [c + dir * (r * 0.12) + n * (s * r * 0.44), c - dir * (r * 0.76) + n * (s * r * 0.3)];
+            let (l, m) = (wing(1.0), wing(-1.0));
+            let all = vec![tip + drop, l[0] + drop, l[1] + drop, m[1] + drop, m[0] + drop];
+            p.add(Shape::convex_polygon(all, Color32::from_black_alpha(110), Stroke::NONE));
+            for (s, w) in [(1.0, l), (-1.0, m)] {
+                let face_n = n * s;
+                let k = 0.8 - 0.38 * (face_n.x * 0.42 + face_n.y * 0.9);
+                p.add(Shape::convex_polygon(vec![tip, w[0], w[1], tail], shade(base, k), Stroke::NONE));
+            }
+            line(0.1, 1.08, 0.1, mark);
         }
     }
 }
@@ -1027,7 +1042,13 @@ fn knob_at(ui: &Ui, p: &Painter, view: &View, id: Id, c: Pos2, r: f32, k: crate:
     }
     let t = (*k.value - lo) / (hi - lo);
     paint_knob(p, c, rs, t, style, ink);
-    p.text(c + vec2(0.0, rs * 1.55 + view.d(5.0)), Align2::CENTER_CENTER, k.label, view.font(if r <= 12.0 { 8.5 } else { 9.5 }), ink);
+    // Un nom trop long pour l'écart entre deux boutons est resserré.
+    let mut size = if r <= 12.0 { 8.5 } else { 9.5 };
+    let wide = p.layout_no_wrap(k.label.to_owned(), view.font(size), ink).size().x;
+    if r >= 12.0 && wide > rs * 3.0 {
+        size *= rs * 3.0 / wide;
+    }
+    p.text(c + vec2(0.0, rs * 1.55 + view.d(5.0)), Align2::CENTER_CENTER, k.label, view.font(size), ink);
     if resp.hovered() || resp.dragged() {
         p.circle_stroke(c, rs * 1.08, Stroke::new(1.5, Color32::from_white_alpha(90)));
     }
@@ -1053,70 +1074,117 @@ fn footswitch(ui: &Ui, p: &Painter, view: &View, id: Id, c: Pos2, on: &mut bool)
     if resp.clicked() {
         *on = !*on;
     }
-    let hex: Vec<Pos2> = (0..6).map(|i| c + vec2((i as f32 * PI / 3.0).cos(), (i as f32 * PI / 3.0).sin()) * r * 1.18).collect();
-    p.add(Shape::convex_polygon(hex, Color32::from_gray(128), Stroke::new(view.d(1.0), Color32::from_gray(70))));
-    p.circle_filled(c + vec2(0.0, view.d(2.0)), r * 0.86, Color32::from_black_alpha(80));
-    p.circle_filled(c, r * 0.82, Color32::from_gray(if resp.is_pointer_button_down_on() { 160 } else { 196 }));
-    p.circle_stroke(c, r * 0.82, Stroke::new(view.d(1.2), Color32::from_gray(110)));
-    p.circle_filled(c - vec2(r, r) * 0.2, r * 0.32, Color32::from_white_alpha(70));
+    let press = if resp.is_pointer_button_down_on() { 0.94 } else { 1.0 };
+    gear::paint_switch(p, c, r * press);
     resp.on_hover_text(if *on { "Appuyer pour éteindre" } else { "Appuyer pour allumer" })
 }
 
+/// Voyant à facettes dans sa collerette chromée.
 fn led(p: &Painter, view: &View, c: Pos2, on: bool, color: Color32) {
+    jewel(p, c, view.d(5.6), on, color);
+}
+
+fn jewel(p: &Painter, c: Pos2, r: f32, on: bool, color: Color32) {
     if on {
-        p.circle_filled(c, view.d(9.0), color.gamma_multiply(0.18));
-        p.circle_filled(c, view.d(5.0), color);
-        p.circle_filled(c - vec2(1.2, 1.2) * view.z, view.d(1.6), Color32::from_white_alpha(170));
-    } else {
-        p.circle_filled(c, view.d(5.0), shade(color, 0.28));
+        for (k, a) in [(3.4, 0.07), (2.5, 0.1), (1.8, 0.16)] {
+            p.circle_filled(c, r * k, color.gamma_multiply(a));
+        }
     }
-    p.circle_stroke(c, view.d(5.5), Stroke::new(view.d(1.0), Color32::from_gray(60)));
+    gear::paint_lamp(p, c, r * 1.35);
+    let body = if on { color } else { shade(color, 0.3) };
+    p.circle_filled(c, r, shade(body, 0.62));
+    // Facettes taillées.
+    for i in 0..8 {
+        let (a, b) = (i as f32 * PI / 4.0, (i + 1) as f32 * PI / 4.0);
+        let (u, v) = (vec2(a.cos(), a.sin()), vec2(b.cos(), b.sin()));
+        let m = u + v;
+        let k = 0.86 - 0.22 * (m.x * 0.42 + m.y * 0.9);
+        p.add(Shape::convex_polygon(vec![c, c + u * (r * 0.92), c + v * (r * 0.92)], shade(body, k), Stroke::NONE));
+    }
+    if on {
+        p.circle_filled(c, r * 0.5, Color32::from_white_alpha(90));
+    }
+    p.circle_filled(c - vec2(r, r) * 0.32, r * 0.2, Color32::from_white_alpha(if on { 230 } else { 90 }));
+}
+
+/// Place des boutons d'une pédale : x, y, rayon.
+fn pedal_spots(n: usize, w: f32) -> Vec<(f32, f32, f32)> {
+    match n {
+        4 => vec![(w * 0.28, 28.0, 12.0), (w * 0.72, 28.0, 12.0), (w * 0.28, 71.0, 12.0), (w * 0.72, 71.0, 12.0)],
+        3 => vec![(w * 0.2, 36.0, 12.0), (w * 0.5, 36.0, 12.0), (w * 0.8, 36.0, 12.0)],
+        _ => (0..n).map(|i| (w * if i == 0 { 0.29 } else { 0.71 }, 38.0, 16.0)).collect(),
+    }
+}
+
+/// Boîtier et lettrage d'une pédale, sans ses commandes.
+fn pedal_body(p: &Painter, view: &View, r: Rect, kind: Kind) {
+    gear::paint(p, r, view.z, Img::Pedal(kind));
+    let l = look(kind);
+    let mid = r.width() / view.z / 2.0;
+    let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
+    let name = l.name.to_uppercase();
+    let rgb = Color32::from_rgb;
+    let clear = Color32::TRANSPARENT;
+    // Police, taille, hauteur, encre, contour ; la réverbe a son nom gravé.
+    let (f, px, y, fill, edge) = match kind {
+        Kind::Tuner => (Face::Poster, 19.0, 115.0, rgb(236, 232, 222), clear),
+        Kind::Fx(Node::Gate) => (Face::Poster, 24.0, 92.0, rgb(244, 190, 30), rgb(18, 18, 18)),
+        Kind::Fx(Node::Comp) => (Face::Wide, 14.0, 92.0, rgb(250, 244, 228), rgb(8, 14, 40)),
+        Kind::Fx(Node::Drive) => (Face::Poster, 25.0, 88.0, rgb(255, 226, 150), rgb(24, 4, 4)),
+        Kind::Fx(Node::Eq) => (Face::Poster, 0.0, 0.0, l.ink, clear),
+        Kind::Fx(Node::Chorus) => (Face::Wide, 21.0, 100.0, rgb(255, 244, 208), rgb(16, 40, 56)),
+        Kind::Fx(Node::Delay) => (Face::Serif, 21.0, 109.0, rgb(92, 34, 20), clear),
+        _ => (Face::Poster, 0.0, 0.0, l.ink, clear),
+    };
+    match kind {
+        Kind::Fx(Node::Eq) => {
+            stamp(p, at(mid, 113.0), &name, face(Face::Poster, view.d(18.0)), rgb(28, 32, 44), clear, 0.0);
+        }
+        Kind::Fx(Node::Reverb) => {}
+        _ => stamp(p, at(mid, y), &name, face(f, view.d(px)), fill, edge, view.d(1.5)),
+    }
+    let sub = match kind {
+        Kind::Tuner | Kind::Fx(Node::Eq) => return,
+        Kind::Fx(Node::Gate) => (112.0, l.ink),
+        Kind::Fx(Node::Comp) => (108.0, l.ink),
+        Kind::Fx(Node::Drive) => (107.0, rgb(255, 236, 200)),
+        Kind::Fx(Node::Chorus) => (119.0, rgb(255, 244, 208)),
+        Kind::Fx(Node::Delay) => (124.0, rgb(110, 60, 36)),
+        _ => (111.0, rgb(214, 196, 240)),
+    };
+    let halo = if matches!(kind, Kind::Fx(Node::Drive | Node::Chorus)) { edge } else { clear };
+    stamp(p, at(mid, sub.0), l.label, view.mono(8.5), sub.1, halo, view.d(1.2));
 }
 
 fn pedal(ui: &Ui, p: &Painter, view: &View, r: Rect, kind: Kind, cx: &mut Ctx) {
     let l = look(kind);
-    enclosure(p, view, r, l.color, 9.0);
     let w = r.width() / view.z;
     let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
-    for (x, y) in [(8.0, 8.0), (w - 8.0, 8.0), (8.0, 192.0), (w - 8.0, 192.0)] {
-        screw(p, view, at(x, y));
-    }
     socket(p, view, at(0.0, JACK_Y));
     socket(p, view, at(w, JACK_Y));
+    pedal_body(p, view, r, kind);
 
     let knobs = knobs(kind, cx.params);
-    let n = knobs.len();
-    let spots: Vec<(f32, f32, f32)> = match n {
-        4 => vec![(w * 0.3, 30.0, 12.0), (w * 0.7, 30.0, 12.0), (w * 0.3, 74.0, 12.0), (w * 0.7, 74.0, 12.0)],
-        3 => vec![(w * 0.18, 36.0, 12.0), (w * 0.5, 36.0, 12.0), (w * 0.82, 36.0, 12.0)],
-        _ => (0..n).map(|i| ((i as f32 + 0.5) / n as f32 * w, 38.0, 15.0)).collect(),
-    };
+    let spots = pedal_spots(knobs.len(), w);
     for (i, (k, (x, y, rad))) in knobs.into_iter().zip(spots).enumerate() {
         knob_at(ui, p, view, Id::unique(("knob", kind, i)), at(x, y), rad, k, l.knob, l.ink);
     }
-    let name_y = if n == 4 { 114.0 } else { 98.0 };
-    p.text(at(w / 2.0, name_y), Align2::CENTER_CENTER, l.name, view.font(17.0), l.ink);
-    p.text(at(w / 2.0, name_y + 16.0), Align2::CENTER_CENTER, l.label, view.mono(8.5), l.ink.gamma_multiply(0.75));
     if let Some(on) = switch(kind, cx.params) {
-        led(p, view, at(w / 2.0, 146.0), *on, Color32::from_rgb(255, 44, 32));
+        led(p, view, at(w / 2.0, 143.0), *on, l.lamp);
         footswitch(ui, p, view, Id::unique(("fs", kind)), at(w / 2.0, 174.0), on);
     }
 }
 
 fn tuner(ui: &Ui, p: &Painter, view: &View, r: Rect, cx: &mut Ctx) {
     let l = look(Kind::Tuner);
-    enclosure(p, view, r, l.color, 9.0);
     let w = r.width() / view.z;
     let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
-    for (x, y) in [(8.0, 8.0), (w - 8.0, 8.0), (8.0, 192.0), (w - 8.0, 192.0)] {
-        screw(p, view, at(x, y));
-    }
     socket(p, view, at(0.0, JACK_Y));
     socket(p, view, at(w, JACK_Y));
+    pedal_body(p, view, r, Kind::Tuner);
 
     let screen = Rect::from_min_max(at(14.0, 16.0), at(w - 14.0, 96.0));
-    p.rect_filled(screen.expand(view.d(2.0)), CornerRadius::same(view.d(5.0) as u8), Color32::from_gray(10));
-    p.rect_filled(screen, CornerRadius::same(view.d(4.0) as u8), Color32::from_rgb(10, 18, 16));
+    tuner_glass(p, view, screen);
     let on = cx.params.tuner;
     let pitch = if on { cx.pitch } else { None };
     let green = Color32::from_rgb(90, 240, 140);
@@ -1160,107 +1228,122 @@ fn tuner(ui: &Ui, p: &Painter, view: &View, r: Rect, cx: &mut Ctx) {
             p.text(screen.center() + vec2(0.0, view.d(16.0)), Align2::CENTER_CENTER, "E A D G B E", view.mono(9.0), Color32::from_gray(80));
         }
     }
-    p.text(at(w / 2.0, 114.0), Align2::CENTER_CENTER, l.name, view.font(16.0), l.ink);
-    p.text(at(w / 2.0, 130.0), Align2::CENTER_CENTER, format!("La {:.0} Hz", cx.a4), view.mono(8.5), l.ink.gamma_multiply(0.7));
-    led(p, view, at(w / 2.0, 148.0), on, Color32::from_rgb(70, 170, 255));
+    p.text(at(w / 2.0, 130.0), Align2::CENTER_CENTER, format!("La {:.0} Hz", cx.a4), view.mono(8.5), l.ink.gamma_multiply(0.8));
+    led(p, view, at(w / 2.0, 147.0), on, l.lamp);
     footswitch(ui, p, view, Id::unique(("fs", Kind::Tuner)), at(w / 2.0, 176.0), &mut cx.params.tuner);
 }
 
-fn grille(p: &Painter, view: &View, r: Rect, color: Color32) {
-    p.rect_filled(r, CornerRadius::same(view.d(3.0) as u8), color);
-    let step = view.d(5.0).max(2.5);
-    let mut x = r.left() - r.height();
-    let clip = p.with_clip_rect(r.intersect(p.clip_rect()));
-    while x < r.right() {
-        clip.line_segment([pos2(x, r.bottom()), pos2(x + r.height(), r.top())], Stroke::new(view.d(1.0), Color32::from_white_alpha(10)));
-        clip.line_segment([pos2(x, r.top()), pos2(x + r.height(), r.bottom())], Stroke::new(view.d(1.0), Color32::from_black_alpha(40)));
-        x += step;
+/// Vitre de l'accordeur, avec son reflet.
+fn tuner_glass(p: &Painter, view: &View, screen: Rect) {
+    let round = CornerRadius::same(view.d(4.0) as u8);
+    p.rect_filled(screen.expand(view.d(1.0)), round, Color32::BLACK);
+    p.rect_filled(screen, round, Color32::from_rgb(8, 16, 14));
+    let (t, h) = (screen.left_top(), screen.height());
+    let shine = vec![t + vec2(h * 0.55, 0.0), t + vec2(h * 0.85, 0.0), t + vec2(h * 0.35, h), t + vec2(h * 0.05, h)];
+    p.add(Shape::convex_polygon(shine, Color32::from_white_alpha(7), Stroke::NONE));
+}
+
+/// Place d'un bouton d'ampli : x, y, rayon.
+fn amp_spot(m: AmpModel, i: usize, n: usize) -> (f32, f32, f32) {
+    let w = size(Kind::Fx(Node::Amp)).x;
+    let y = match m {
+        AmpModel::Nam => return (if i == 0 { 59.0 } else { w - 59.0 }, 102.0, 18.0),
+        AmpModel::Builtin(Channel::Clean) => 37.0,
+        AmpModel::Builtin(Channel::Crunch) => 131.0,
+        AmpModel::Builtin(Channel::Lead) => 129.0,
+    };
+    (42.0 + (w - 106.0) * i as f32 / (n.max(2) - 1) as f32, y, 11.5)
+}
+
+/// Caisse, logo et voyant d'un ampli, sans ses boutons.
+fn amp_body(p: &Painter, view: &View, r: Rect, model: AmpModel, nam: &str) {
+    let a = amp_look(model);
+    gear::paint(p, r, view.z, Img::Amp(gear::amp_index(model)));
+    let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
+    let w = r.width() / view.z;
+    let rgb = Color32::from_rgb;
+    let clear = Color32::TRANSPARENT;
+    let style = a.style.to_uppercase();
+    match model {
+        AmpModel::Builtin(Channel::Clean) => {
+            signature(p, view, at(92.0, 122.0), a.name, 30.0, rgb(240, 243, 246));
+            stamp(p, at(w - 104.0, 157.0), &style, view.mono(8.5), rgb(240, 243, 246), rgb(16, 18, 22), view.d(1.4));
+        }
+        AmpModel::Builtin(Channel::Crunch) => {
+            stamp(p, at(w / 2.0, 47.0), a.name, face(Face::Wide, view.d(36.0)), rgb(250, 242, 220), rgb(18, 12, 8), view.d(2.0));
+            stamp(p, at(w / 2.0, 77.0), &style, view.mono(9.0), rgb(250, 226, 160), rgb(18, 12, 8), view.d(1.4));
+        }
+        AmpModel::Builtin(Channel::Lead) => {
+            stamp(p, at(w / 2.0, 84.0), &format!("100 · {style}"), view.mono(8.5), rgb(255, 214, 190), rgb(12, 8, 8), view.d(1.4));
+        }
+        AmpModel::Nam => {
+            stamp(p, at(w / 2.0, 38.0), &a.name.to_uppercase(), face(Face::Poster, view.d(22.0)), a.ink, clear, 0.0);
+            p.text(at(w / 2.0, 74.0), Align2::CENTER_CENTER, &style, view.mono(8.0), rgb(110, 214, 204));
+            let g = p.layout(nam.into(), view.font(10.5), rgb(214, 255, 246), view.d(196.0));
+            p.galley(at(w / 2.0, 141.0) - g.size() / 2.0, g, a.ink);
+        }
+    }
+    let (x, y) = match model {
+        AmpModel::Nam => (w - 46.0, 38.0),
+        _ => (w - 35.0, amp_spot(model, 0, 8).1),
+    };
+    jewel(p, at(x, y), view.d(6.4), true, a.lamp);
+    if model != AmpModel::Nam {
+        p.text(at(x, y + 22.0), Align2::CENTER_CENTER, "ON", view.mono(8.0), a.ink);
     }
 }
 
 fn amp(ui: &Ui, p: &Painter, view: &View, r: Rect, cx: &mut Ctx) {
     let model = current_amp(cx.params);
     let a = amp_look(model);
-    let tolex = Color32::from_rgb(28, 26, 24);
-    enclosure(p, view, r, tolex, 10.0);
     let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
     let w = r.width() / view.z;
-    // Poignée.
-    p.rect_filled(Rect::from_min_max(at(w / 2.0 - 50.0, -9.0), at(w / 2.0 + 50.0, 2.0)), CornerRadius::same(view.d(5.0) as u8), Color32::from_gray(20));
-    // Coins métalliques.
-    for (x, y) in [(0.0, 0.0), (w - 14.0, 0.0), (0.0, 170.0), (w - 14.0, 170.0)] {
-        p.rect_filled(Rect::from_min_size(at(x, y), vec2(14.0, 14.0) * view.z), CornerRadius::same(view.d(4.0) as u8), Color32::from_gray(150));
-    }
-    let gr = Rect::from_min_max(at(16.0, 14.0), at(w - 16.0, 92.0));
-    grille(p, view, gr, a.grille);
-    p.rect_stroke(gr, CornerRadius::same(view.d(3.0) as u8), Stroke::new(view.d(1.5), Color32::from_rgb(190, 176, 140)), StrokeKind::Outside);
-    p.text(gr.center() - vec2(0.0, view.d(8.0)), Align2::CENTER_CENTER, a.name, view.font(26.0), Color32::from_rgb(244, 234, 206));
-    p.text(gr.center() + vec2(0.0, view.d(18.0)), Align2::CENTER_CENTER, a.style.to_uppercase(), view.mono(8.5), Color32::from_rgb(210, 200, 170));
-
-    let panel = Rect::from_min_max(at(16.0, 100.0), at(w - 16.0, 170.0));
-    p.rect_filled(panel, CornerRadius::same(view.d(3.0) as u8), a.panel);
-    p.rect_filled(Rect::from_min_max(panel.min, pos2(panel.max.x, panel.min.y + view.d(4.0))), 0.0, Color32::from_white_alpha(30));
     socket(p, view, at(0.0, JACK_Y));
     socket(p, view, at(w, JACK_Y));
-
+    let nam = if cx.nam_name.is_empty() { "clic droit : charger une capture" } else { cx.nam_name };
+    amp_body(p, view, r, model, nam);
     let knobs = knobs(Kind::Fx(Node::Amp), cx.params);
     let n = knobs.len();
-    let (x0, x1) = (44.0, w - 64.0);
     for (i, k) in knobs.into_iter().enumerate() {
-        let x = if n <= 2 { if i == 0 { x0 + 10.0 } else { x1 - 10.0 } } else { x0 + (x1 - x0) * i as f32 / (n - 1) as f32 };
-        knob_at(ui, p, view, Id::unique(("knob", Kind::Fx(Node::Amp), model_id(model), i)), at(x, 126.0), 11.0, k, KnobStyle::Chicken, a.ink);
-    }
-    if model == AmpModel::Nam {
-        let name = if cx.nam_name.is_empty() { "clic droit : charger une capture" } else { cx.nam_name };
-        p.text(at(w / 2.0 - 10.0, 128.0), Align2::CENTER_CENTER, name, view.font(10.5), a.ink);
-    }
-    // Voyant de mise sous tension.
-    led(p, view, at(w - 34.0, 126.0), true, Color32::from_rgb(255, 60, 40));
-    p.text(at(w - 34.0, 144.0), Align2::CENTER_CENTER, "ON", view.mono(8.0), a.ink);
-}
-
-fn model_id(m: AmpModel) -> u8 {
-    match m {
-        AmpModel::Builtin(Channel::Clean) => 0,
-        AmpModel::Builtin(Channel::Crunch) => 1,
-        AmpModel::Builtin(Channel::Lead) => 2,
-        AmpModel::Nam => 3,
+        let (x, y, rad) = amp_spot(model, i, n);
+        let id = Id::unique(("knob", Kind::Fx(Node::Amp), gear::amp_index(model), i));
+        knob_at(ui, p, view, id, at(x, y), rad, k, a.knob, a.ink);
     }
 }
 
 fn cab(ui: &Ui, p: &Painter, view: &View, r: Rect, cx: &mut Ctx) {
-    let l = look(Kind::Fx(Node::Cab));
-    enclosure(p, view, r, Color32::from_rgb(28, 26, 24), 10.0);
+    // Le baffle prend l'habit de l'ampli branché.
+    let model = current_amp(cx.params);
+    let a = amp_look(model);
     let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
     let w = r.width() / view.z;
     let on = cx.params.cab.on;
-    let gr = Rect::from_min_max(at(12.0, 12.0), at(w - 12.0, 156.0));
-    grille(p, view, gr, Color32::from_rgb(52, 48, 40));
-    for cy in [48.0, 116.0] {
-        let c = at(w / 2.0, cy);
-        p.circle_filled(c, view.d(31.0), Color32::from_black_alpha(if on { 50 } else { 25 }));
-        p.circle_stroke(c, view.d(31.0), Stroke::new(view.d(1.0), Color32::from_white_alpha(12)));
-        p.circle_filled(c, view.d(9.0), Color32::from_black_alpha(40));
-    }
-    p.rect_stroke(gr, CornerRadius::same(view.d(3.0) as u8), Stroke::new(view.d(1.2), Color32::from_rgb(160, 150, 120)), StrokeKind::Outside);
-    p.text(at(w / 2.0, 82.0), Align2::CENTER_CENTER, if cx.ir_name.is_empty() { "2×12" } else { "IR" }, view.font(15.0), Color32::from_rgb(236, 226, 196));
     socket(p, view, at(0.0, JACK_Y));
     socket(p, view, at(w, JACK_Y));
+    gear::paint(p, r, view.z, Img::Cab(gear::amp_index(model)));
+    if !on {
+        p.rect_filled(Rect::from_min_max(at(13.0, 12.0), at(w - 13.0, 154.0)), 0.0, Color32::from_black_alpha(120));
+    }
     for (i, k) in knobs(Kind::Fx(Node::Cab), cx.params).into_iter().enumerate() {
-        knob_at(ui, p, view, Id::unique(("knob", Kind::Fx(Node::Cab), i)), at(30.0, 176.0), 10.0, k, l.knob, l.ink);
+        knob_at(ui, p, view, Id::unique(("knob", Kind::Fx(Node::Cab), i)), at(34.0, 170.0), 8.5, k, a.knob, a.ink);
     }
     let name = if cx.ir_name.is_empty() { "Baffle intégré" } else { cx.ir_name };
-    let g = p.layout(name.into(), view.font(9.5), l.ink, view.d(96.0));
-    p.galley(at(54.0, 168.0), g, l.ink);
+    let g = p.layout(name.into(), view.font(9.5), a.ink, view.d(92.0));
+    p.galley(pos2(at(60.0, 0.0).x, at(0.0, 179.5).y - g.size().y / 2.0), g, a.ink);
     // Interrupteur à levier.
-    let sw = Rect::from_center_size(at(w - 24.0, 178.0), vec2(16.0, 26.0) * view.z);
+    let c = at(w - 30.0, 179.5);
+    let sw = Rect::from_center_size(c, vec2(22.0, 32.0) * view.z);
     let resp = ui.interact(sw, Id::unique("cab-switch"), Sense::click());
     if resp.clicked() {
         cx.params.cab.on = !on;
     }
-    p.rect_filled(sw, CornerRadius::same(view.d(3.0) as u8), Color32::from_gray(30));
-    let knob_y = if on { sw.top() + view.d(7.0) } else { sw.bottom() - view.d(7.0) };
-    p.circle_filled(pos2(sw.center().x, knob_y), view.d(5.0), Color32::from_gray(200));
+    gear::paint_socket(p, c, view.d(9.0));
+    let tip = c + vec2(0.0, view.d(if on { -9.0 } else { 9.0 }));
+    p.line_segment([c + vec2(1.0, 1.5) * view.z, tip + vec2(1.4, 2.0) * view.z], Stroke::new(view.d(5.0), Color32::from_black_alpha(90)));
+    p.line_segment([c, tip], Stroke::new(view.d(4.0), Color32::from_gray(150)));
+    p.line_segment([c - vec2(0.8, 0.0) * view.z, tip - vec2(0.8, 0.0) * view.z], Stroke::new(view.d(1.2), Color32::from_gray(235)));
+    p.circle_filled(tip, view.d(3.6), Color32::from_gray(186));
+    p.circle_filled(tip - vec2(1.0, 1.2) * view.z, view.d(1.3), Color32::from_gray(250));
     resp.on_hover_text(if on { "Baffle allumé (cliquer pour l'éteindre)" } else { "Baffle éteint : le son de l'ampli passe brut" });
 }
 
@@ -1275,14 +1358,10 @@ fn io_block(ui: &Ui, p: &Painter, view: &View, cx: &mut Ctx, input: bool, animat
         *p = [p[0] + d.x, p[1] + d.y];
         *animate = true;
     }
-    let plate = Color32::from_rgb(70, 72, 78);
-    enclosure(p, view, r, plate, 8.0);
+    gear::paint(p, r, view.z, if input { Img::Input } else { Img::Output });
     let at = |x: f32, y: f32| r.min + vec2(x, y) * view.z;
     let w = sz.x;
     let ink = Color32::from_gray(230);
-    for (x, y) in [(8.0, 8.0), (w - 8.0, 8.0), (8.0, sz.y - 8.0), (w - 8.0, sz.y - 8.0)] {
-        screw(p, view, at(x, y));
-    }
     let complete = cx.params.chain.complete;
     if input {
         socket(p, view, at(w, JACK_Y));
@@ -1328,40 +1407,63 @@ fn io_block(ui: &Ui, p: &Painter, view: &View, cx: &mut Ctx, input: bool, animat
     }
 }
 
-/// Petite image d'un appareil, pour les panneaux.
+/// Petite image d'une pédale, pour le panneau de gauche.
 pub fn thumbnail(ui: &mut Ui, kind: Kind, params: &Params, h: f32) -> Response {
     let s = size(kind);
     let z = h / s.y;
     let (rect, resp) = ui.allocate_exact_size(s * z, Sense::hover());
-    let p = ui.painter_at(rect.expand(6.0));
+    let p = ui.painter_at(rect.expand(8.0));
     let view = View { origin: rect.min, z };
+    let at = |x: f32, y: f32| rect.min + vec2(x, y) * z;
     let mut params = *params;
-    match kind {
-        Kind::Fx(Node::Amp) | Kind::Fx(Node::Cab) | Kind::Tuner => {
-            let l = look(kind);
-            enclosure(&p, &view, rect, if kind == Kind::Tuner { l.color } else { Color32::from_rgb(28, 26, 24) }, 9.0);
-        }
-        _ => {
-            let l = look(kind);
-            enclosure(&p, &view, rect, l.color, 9.0);
-            let w = s.x;
-            let ks = knobs(kind, &mut params);
-            let n = ks.len();
-            for (i, k) in ks.iter().enumerate() {
-                let (x, y) = if n == 4 { (if i % 2 == 0 { 0.3 } else { 0.7 } * w, if i < 2 { 34.0 } else { 84.0 }) } else { ((i as f32 + 0.5) / n as f32 * w, 38.0) };
-                let t = (*k.value - k.range.start()) / (k.range.end() - k.range.start());
-                paint_knob(&p, rect.min + vec2(x, y) * z, view.d(13.0), t, l.knob, l.ink);
-            }
-            p.text(rect.min + vec2(w / 2.0, 108.0) * z, Align2::CENTER_CENTER, l.name, view.font(17.0), l.ink);
-            led(&p, &view, rect.min + vec2(w / 2.0, 146.0) * z, false, Color32::from_rgb(255, 44, 32));
-            p.circle_filled(rect.min + vec2(w / 2.0, 174.0) * z, view.d(13.0), Color32::from_gray(190));
-        }
-    }
+    let l = look(kind);
+    pedal_body(&p, &view, rect, kind);
     if kind == Kind::Tuner {
-        let screen = Rect::from_min_max(rect.min + vec2(14.0, 16.0) * z, rect.min + vec2(126.0, 96.0) * z);
-        p.rect_filled(screen, 2.0, Color32::from_rgb(10, 18, 16));
-        p.text(screen.center(), Align2::CENTER_CENTER, "E", view.font(30.0), Color32::from_rgb(90, 240, 140));
-        p.circle_filled(rect.min + vec2(70.0, 176.0) * z, view.d(13.0), Color32::from_gray(190));
+        let screen = Rect::from_min_max(at(14.0, 16.0), at(126.0, 96.0));
+        tuner_glass(&p, &view, screen);
+        p.text(screen.center(), Align2::CENTER_CENTER, "E", face(Face::Poster, view.d(48.0)), Color32::from_rgb(90, 240, 140));
+    }
+    let ks = knobs(kind, &mut params);
+    for (k, (x, y, rad)) in ks.iter().zip(pedal_spots(ks.len(), s.x)) {
+        paint_knob(&p, at(x, y), view.d(rad), turn(k), l.knob, l.ink);
+    }
+    led(&p, &view, at(s.x / 2.0, 144.0), switch(kind, &mut params).is_some_and(|on| *on), l.lamp);
+    gear::paint_switch(&p, at(s.x / 2.0, 174.0), view.d(15.0));
+    resp
+}
+
+/// Portrait d'un ampli sur toute la largeur d'une fiche.
+pub fn amp_portrait(ui: &mut Ui, model: AmpModel, params: &Params, nam: &str) -> Response {
+    const TOP: f32 = 10.0;
+    let s = size(Kind::Fx(Node::Amp));
+    let z = ui.available_width() / (s.x + 8.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), (s.y + TOP + 10.0) * z), Sense::hover());
+    let p = ui.painter_at(rect.expand(4.0));
+    let body = Rect::from_min_size(rect.min + vec2(3.0, TOP) * z, s * z);
+    let view = View { origin: body.min, z };
+    let a = amp_look(model);
+    amp_body(&p, &view, body, model, nam);
+    let mut copy = *params;
+    select_amp(&mut copy, model);
+    let ks = knobs(Kind::Fx(Node::Amp), &mut copy);
+    for (i, k) in ks.iter().enumerate() {
+        let (x, y, rad) = amp_spot(model, i, ks.len());
+        paint_knob(&p, body.min + vec2(x, y) * z, view.d(rad), turn(k), a.knob, a.ink);
     }
     resp
+}
+
+/// Portrait du baffle, assorti à l'ampli branché.
+pub fn cab_portrait(ui: &mut Ui, params: &Params, h: f32) -> Response {
+    let s = size(Kind::Fx(Node::Cab));
+    let z = h / s.y;
+    let (rect, resp) = ui.allocate_exact_size(s * z, Sense::hover());
+    let p = ui.painter_at(rect.expand(8.0));
+    gear::paint(&p, rect, z, Img::Cab(gear::amp_index(current_amp(params))));
+    resp
+}
+
+/// Position d'un bouton entre ses deux butées, de 0 à 1.
+fn turn(k: &crate::catalog::Knob) -> f32 {
+    (*k.value - k.range.start()) / (k.range.end() - k.range.start())
 }

@@ -45,14 +45,37 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KnobStyle {
     /// Bouton noir moleté, à index blanc.
     Knurled,
     /// Bouton « tête de poulet » des amplis anciens.
     Chicken,
-    /// Bouton crème à jupe métallique.
+    /// Bouton « tête de poulet » couleur ivoire.
+    Bone,
+    /// Bouton crème cannelé.
     Cream,
+    /// Bouton noir à jupe et capuchon d'aluminium.
+    SilverTop,
+    /// Bouton noir à capuchon doré.
+    GoldTop,
+    /// Bouton chromé.
+    Chrome,
+    /// Volant d'acier cranté, cerclé de rouge.
+    Forge,
+}
+
+impl KnobStyle {
+    pub const ALL: [KnobStyle; 8] = [
+        KnobStyle::Knurled,
+        KnobStyle::Chicken,
+        KnobStyle::Bone,
+        KnobStyle::Cream,
+        KnobStyle::SilverTop,
+        KnobStyle::GoldTop,
+        KnobStyle::Chrome,
+        KnobStyle::Forge,
+    ];
 }
 
 pub struct Look {
@@ -60,8 +83,10 @@ pub struct Look {
     pub name: &'static str,
     /// Type d'effet, en petites capitales.
     pub label: &'static str,
-    pub color: Color32,
+    /// Encre des graduations et des petits textes.
     pub ink: Color32,
+    /// Couleur du voyant allumé.
+    pub lamp: Color32,
     pub knob: KnobStyle,
     /// Ce que fait l'appareil, en deux ou trois phrases.
     pub summary: &'static str,
@@ -76,8 +101,8 @@ pub fn look(kind: Kind) -> Look {
         Kind::Tuner => Look {
             name: "Tuner",
             label: "ACCORDEUR",
-            color: Color32::from_rgb(38, 42, 50),
             ink: light,
+            lamp: Color32::from_rgb(70, 170, 255),
             knob: KnobStyle::Knurled,
             summary: "Affiche la note jouée et la corde la plus proche (E A D G B E). \
                       Pédale allumée, la sortie est coupée pour accorder en silence.",
@@ -87,9 +112,9 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Gate) => Look {
             name: "Noise Gate",
             label: "ANTI-SOUFFLE",
-            color: Color32::from_rgb(64, 66, 70),
             ink: light,
-            knob: KnobStyle::Knurled,
+            lamp: Color32::from_rgb(255, 60, 36),
+            knob: KnobStyle::Chrome,
             summary: "Ferme le passage quand tu ne joues pas : le souffle et le bourdonnement \
                       des micros disparaissent entre les phrases.",
             tip: "En tête de chaîne, avant la saturation, qui amplifie aussi le bruit.",
@@ -97,9 +122,9 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Comp) => Look {
             name: "Compressor",
             label: "COMPRESSEUR",
-            color: Color32::from_rgb(36, 92, 170),
             ink: light,
-            knob: KnobStyle::Knurled,
+            lamp: Color32::from_rgb(255, 60, 36),
+            knob: KnobStyle::SilverTop,
             summary: "Rapproche les notes fortes et les notes douces. Le son devient plus égal, \
                       les notes tiennent plus longtemps.",
             tip: "Idéal en son clair, en funk ou en country, avant la saturation.",
@@ -107,9 +132,9 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Drive) => Look {
             name: "Overdrive",
             label: "SATURATION",
-            color: Color32::from_rgb(58, 146, 78),
-            ink: dark,
-            knob: KnobStyle::Cream,
+            ink: Color32::from_rgb(255, 226, 170),
+            lamp: Color32::from_rgb(255, 120, 20),
+            knob: KnobStyle::Bone,
             summary: "Écrête doucement le signal, comme un ampli à lampes poussé : du grain, \
                       des médiums en avant, plus de sustain.",
             tip: "Gain bas et niveau haut, devant un ampli crunch, pour pousser les solos.",
@@ -117,8 +142,8 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Eq) => Look {
             name: "Equalizer",
             label: "ÉGALISEUR",
-            color: Color32::from_rgb(176, 178, 182),
             ink: dark,
+            lamp: Color32::from_rgb(255, 60, 36),
             knob: KnobStyle::Knurled,
             summary: "Quatre bandes pour sculpter le son : retirer la boue des graves, \
                       creuser ou pousser les médiums, adoucir ou faire briller les aigus.",
@@ -127,9 +152,9 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Chorus) => Look {
             name: "Chorus",
             label: "MODULATION",
-            color: Color32::from_rgb(92, 176, 206),
-            ink: dark,
-            knob: KnobStyle::Knurled,
+            ink: Color32::from_rgb(255, 244, 208),
+            lamp: Color32::from_rgb(255, 90, 150),
+            knob: KnobStyle::Cream,
             summary: "Double le son avec une copie légèrement désaccordée qui ondule : \
                       un son large, scintillant et stéréo.",
             tip: "Superbe en arpèges clairs. Discret sur un son saturé.",
@@ -137,8 +162,8 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Delay) => Look {
             name: "Delay",
             label: "ÉCHO",
-            color: Color32::from_rgb(226, 214, 184),
-            ink: dark,
+            ink: Color32::from_rgb(74, 34, 20),
+            lamp: Color32::from_rgb(255, 176, 50),
             knob: KnobStyle::Chicken,
             summary: "Répète ce que tu joues après un court instant. Les répétitions s'assombrissent \
                       comme sur un écho à bande.",
@@ -147,9 +172,9 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Reverb) => Look {
             name: "Reverb",
             label: "RÉVERBÉRATION",
-            color: Color32::from_rgb(104, 66, 146),
             ink: light,
-            knob: KnobStyle::Knurled,
+            lamp: Color32::from_rgb(190, 90, 255),
+            knob: KnobStyle::SilverTop,
             summary: "Place la guitare dans une pièce : de la petite salle au grand hall. \
                       Donne de l'air et de la profondeur.",
             tip: "En fin de chaîne, juste avant la sortie.",
@@ -157,8 +182,8 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Cab) => Look {
             name: "Cabinet 2×12",
             label: "BAFFLE",
-            color: Color32::from_rgb(30, 28, 26),
             ink: light,
+            lamp: Color32::from_rgb(255, 60, 36),
             knob: KnobStyle::Chicken,
             summary: "Le haut-parleur et son caisson : il retire les aigus agressifs de l'ampli \
                       et donne le corps du son. Accepte une réponse impulsionnelle (.wav).",
@@ -167,8 +192,8 @@ pub fn look(kind: Kind) -> Look {
         Kind::Fx(Node::Amp) => Look {
             name: "Amp",
             label: "AMPLI",
-            color: Color32::from_rgb(30, 28, 26),
             ink: light,
+            lamp: Color32::from_rgb(255, 60, 36),
             knob: KnobStyle::Chicken,
             summary: "Le cœur du son : préampli, égalisation et étage de puissance.",
             tip: "Choisis le modèle dans le panneau de droite.",
@@ -362,9 +387,10 @@ pub struct AmpLook {
     pub style: &'static str,
     pub sound: &'static str,
     pub for_what: &'static str,
-    pub panel: Color32,
+    /// Encre imprimée sur la façade.
     pub ink: Color32,
-    pub grille: Color32,
+    pub lamp: Color32,
+    pub knob: KnobStyle,
 }
 
 pub const AMPS: [AmpModel; 4] = [
@@ -382,9 +408,9 @@ pub fn amp_look(model: AmpModel) -> AmpLook {
             sound: "Clair, ample et cristallin, avec des graves fermes et des aigus qui brillent. \
                     Reste propre très haut ; ne casse qu'en poussant le gain à fond.",
             for_what: "Funk, pop, jazz, arpèges, et comme base pour les pédales de saturation.",
-            panel: Color32::from_rgb(196, 200, 204),
-            ink: Color32::from_rgb(24, 26, 30),
-            grille: Color32::from_rgb(70, 78, 92),
+            ink: Color32::from_rgb(236, 238, 242),
+            lamp: Color32::from_rgb(60, 140, 255),
+            knob: KnobStyle::SilverTop,
         },
         AmpModel::Builtin(Channel::Crunch) => AmpLook {
             name: "Tamise 50",
@@ -392,9 +418,9 @@ pub fn amp_look(model: AmpModel) -> AmpLook {
             sound: "Médiums en avant, attaque qui gronde, saturation qui suit le jeu : doux, \
                     c'est presque clair ; en attaquant, ça rugit.",
             for_what: "Rock classique, blues-rock, rythmiques en accords ouverts.",
-            panel: Color32::from_rgb(198, 160, 82),
-            ink: Color32::from_rgb(28, 22, 14),
-            grille: Color32::from_rgb(64, 56, 44),
+            ink: Color32::from_rgb(40, 24, 8),
+            lamp: Color32::from_rgb(255, 50, 30),
+            knob: KnobStyle::GoldTop,
         },
         AmpModel::Builtin(Channel::Lead) => AmpLook {
             name: "Volcan 100",
@@ -402,9 +428,9 @@ pub fn amp_look(model: AmpModel) -> AmpLook {
             sound: "Saturation épaisse et serrée, graves tendus, sustain infini. \
                     Les médiums se règlent pour un son creusé ou chantant.",
             for_what: "Hard rock, métal, solos. À utiliser avec le noise gate.",
-            panel: Color32::from_rgb(44, 44, 48),
-            ink: Color32::from_rgb(226, 70, 54),
-            grille: Color32::from_rgb(36, 36, 38),
+            ink: Color32::from_rgb(255, 196, 170),
+            lamp: Color32::from_rgb(255, 90, 20),
+            knob: KnobStyle::Forge,
         },
         AmpModel::Nam => AmpLook {
             name: "Capture NAM",
@@ -412,9 +438,9 @@ pub fn amp_look(model: AmpModel) -> AmpLook {
             sound: "Charge un fichier Neural Amp Modeler : la copie fidèle d'un vrai ampli ou \
                     d'une pédale, réalisée par apprentissage. Le son dépend de la capture.",
             for_what: "Retrouver un ampli précis. Des milliers de captures gratuites existent.",
-            panel: Color32::from_rgb(34, 70, 74),
-            ink: Color32::from_rgb(210, 240, 236),
-            grille: Color32::from_rgb(30, 40, 42),
+            ink: Color32::from_rgb(214, 244, 238),
+            lamp: Color32::from_rgb(60, 240, 210),
+            knob: KnobStyle::Chrome,
         },
     }
 }

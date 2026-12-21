@@ -3,6 +3,7 @@
 mod board;
 mod icons;
 mod catalog;
+mod gear;
 mod store;
 mod tab;
 mod webvol;
@@ -82,6 +83,7 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext) -> Self {
+        gear::install_fonts(&cc.egui_ctx);
         cc.egui_ctx.set_theme(egui::Theme::Dark);
         let mut settings = store::load_settings();
         store::install_factory(&mut settings);
@@ -612,7 +614,7 @@ impl App {
                     let l = look(kind);
                     ui.horizontal(|ui| {
                         ui.dnd_drag_source(egui::Id::unique(("drag", kind)), kind, |ui| {
-                            board::thumbnail(ui, kind, &params, 96.0);
+                            board::thumbnail(ui, kind, &params, 124.0);
                         })
                         .response
                         .on_hover_text("Glisser sur la planche");
@@ -682,12 +684,9 @@ impl App {
                 let a = amp_look(m);
                 let active = amp_on_board && current_amp(&p) == m;
                 card(ui, |ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::hover());
-                    let painter = ui.painter_at(r);
-                    painter.rect_filled(r, 4.0, a.grille);
-                    let strip = egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - 10.0), r.max);
-                    painter.rect_filled(strip, 2.0, a.panel);
-                    painter.text(r.center() - egui::vec2(0.0, 5.0), egui::Align2::CENTER_CENTER, a.name, egui::FontId::proportional(18.0), Color32::from_rgb(244, 234, 206));
+                    let nam = if self.settings.current.nam.is_some() { self.nam_status.as_str() } else { "Aucune capture chargée" };
+                    board::amp_portrait(ui, m, &p, nam);
+                    ui.label(RichText::new(a.name).strong().size(17.0));
                     ui.label(RichText::new(a.style).strong());
                     ui.label(a.sound);
                     icons::label(ui, Icon::Pick, RichText::new(a.for_what).italics(), Color32::from_gray(185));
@@ -728,8 +727,14 @@ impl App {
             ui.label(RichText::new("BAFFLE").strong().size(16.0).color(ACCENT));
             let l = look(Kind::Fx(Node::Cab));
             card(ui, |ui| {
-                ui.label(RichText::new(l.name).strong().size(17.0));
-                ui.label(l.summary);
+                ui.horizontal(|ui| {
+                    board::cab_portrait(ui, &p, 96.0);
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(l.name).strong().size(17.0));
+                        ui.label(l.summary);
+                    });
+                });
                 icons::label(ui, Icon::Tip, RichText::new(l.tip).italics(), Color32::from_gray(185));
                 let name = if self.settings.current.ir.is_some() { self.ir_status.as_str() } else { "Baffle intégré" };
                 ui.label(RichText::new(format!("Son : {name}")).color(DIM));

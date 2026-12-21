@@ -3264,7 +3264,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openamp-app"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "embed-resource",
@@ -3281,7 +3281,7 @@ dependencies = [
 
 [[package]]
 name = "openamp-audio"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "cpal",
  "openamp-dsp",
@@ -3291,7 +3291,7 @@ dependencies = [
 
 [[package]]
 name = "openamp-dsp"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "assert_no_alloc",
  "hound",
