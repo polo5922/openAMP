@@ -4,6 +4,7 @@ mod board;
 mod catalog;
 mod store;
 mod tab;
+mod webvol;
 mod widgets;
 
 use eframe::egui::{self, Color32, RichText};
@@ -794,7 +795,7 @@ impl eframe::App for App {
                 .resizable(true)
                 .default_size(380.0)
                 .size_range(160.0..=900.0)
-                .show(ui, |ui| self.tab.ui(ui, frame));
+                .show(ui, |ui| self.tab.ui(ui, frame, &mut self.settings.tab_volume));
         }
         self.tab.release_focus(&ctx);
         if self.error.is_some() || self.notice.is_some() {

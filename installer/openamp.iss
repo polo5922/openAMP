@@ -1,6 +1,6 @@
 ; Installeur openAMP (Inno Setup 6). Construit par scripts/package.ps1.
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 #ifndef ExePath
   #define ExePath "..\target\dist\release\openamp-app.exe"

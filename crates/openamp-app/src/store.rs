@@ -29,6 +29,8 @@ pub struct Settings {
     /// Dernière série de presets d'usine déjà installée : un preset d'usine
     /// supprimé par l'utilisateur ne revient pas.
     pub factory: u32,
+    /// Volume du lecteur Songsterr du bandeau de tablature, de 0 à 1.
+    pub tab_volume: f32,
 }
 
 impl Default for Settings {
@@ -40,6 +42,7 @@ impl Default for Settings {
             preset_name: String::new(),
             a4: 440.0,
             factory: 0,
+            tab_volume: 0.8,
         }
     }
 }

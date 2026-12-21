@@ -10,6 +10,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{WebContext, WebView, WebViewBuilder, WebViewExtWindows};
 
+use crate::webvol::WebVolume;
 use crate::widgets::{ACCENT, DIM};
 
 const HOME: &str = "https://www.songsterr.com/";
@@ -120,6 +121,9 @@ pub struct TabPanel {
     placed: Option<Placement>,
     visible: bool,
     view_rect: Option<egui::Rect>,
+    volume: Option<WebVolume>,
+    start_volume: f32,
+    before_mute: f32,
 }
 
 impl Default for TabPanel {
@@ -139,6 +143,9 @@ impl Default for TabPanel {
             placed: None,
             visible: false,
             view_rect: None,
+            volume: None,
+            start_volume: 0.8,
+            before_mute: 0.8,
         }
     }
 }
@@ -160,6 +167,12 @@ impl TabPanel {
             .build_as_child(frame.embedded_views());
         match built {
             Ok(view) => {
+                let mut browser = 0u32;
+                // SAFETY: lecture d'une propriété de la vue web qu'on vient de créer.
+                let found = unsafe { view.controller().CoreWebView2().and_then(|w| w.BrowserProcessId(&mut browser)) };
+                if found.is_ok() && browser != 0 {
+                    self.volume = Some(WebVolume::start(self.start_volume, browser));
+                }
                 self.view = Some(view);
                 self._context = Some(context);
             }
@@ -183,7 +196,9 @@ impl TabPanel {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+    /// `volume` : volume du son de Songsterr, de 0 à 1, gardé dans les réglages.
+    pub fn ui(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, volume: &mut f32) {
+        self.start_volume = *volume;
         self.create(frame);
         while let Ok(r) = self.rx.try_recv() {
             self.searching = false;
@@ -273,9 +288,36 @@ impl TabPanel {
                     self.results.clear();
                 }
             }
-            let r = ui.add(egui::EmbeddedView::new(view_id()).above());
+            let side = 46.0;
+            let size = egui::vec2((ui.available_width() - side - 6.0).max(0.0), h);
+            let r = ui.add(egui::EmbeddedView::new(view_id()).size(size).above());
             self.view_rect = Some(r.rect);
+            ui.vertical_centered(|ui| {
+                ui.set_width(side);
+                let icon = if *volume <= 0.0 { "🔇" } else { "🔊" };
+                let mute = ui.add(egui::Button::new(icon).frame(false)).on_hover_text("Couper ou remettre le son");
+                ui.spacing_mut().slider_width = (h - 56.0).max(40.0);
+                let mut pct = *volume * 100.0;
+                let changed = ui
+                    .add(egui::Slider::new(&mut pct, 0.0..=100.0).vertical().show_value(false))
+                    .on_hover_text("Volume du lecteur Songsterr")
+                    .changed();
+                if changed {
+                    *volume = pct / 100.0;
+                } else if mute.clicked() {
+                    if *volume > 0.0 {
+                        self.before_mute = *volume;
+                        *volume = 0.0;
+                    } else {
+                        *volume = if self.before_mute > 0.0 { self.before_mute } else { 0.8 };
+                    }
+                }
+                ui.label(RichText::new(format!("{:.0} %", *volume * 100.0)).small().color(DIM));
+            });
         });
+        if let Some(v) = &self.volume {
+            v.set(*volume);
+        }
     }
 
     /// Appelé quand l'utilisateur clique dans egui : rend le clavier à la fenêtre d'openAMP.

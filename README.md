@@ -134,7 +134,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 ### Tablature
 
 Le bouton « ♫ Tablature » (ou F2) ouvre le site [Songsterr](https://www.songsterr.com)
-en haut de la fenêtre. On peut agrandir le bandeau en tirant son bord du bas.
+en haut de la fenêtre. On peut agrandir le bandeau en tirant son bord du bas. Le slider à droite du
+bandeau règle le volume du lecteur Songsterr, et l'icône du haut coupe ou remet
+le son ; le volume est gardé d'une session à l'autre.
 Le champ de recherche interroge l'API publique de Songsterr. Un clic sur un
 résultat ouvre la tablature sur sa piste de guitare la plus jouée ; les morceaux
 grisés n'ont pas de piste de guitare.
@@ -144,8 +146,7 @@ Windows 10 et 11. On s'y connecte une fois avec son compte, et la connexion
 reste enregistrée dans `%APPDATA%\openAMP\webview`. Avec un abonnement Plus,
 la lecture synchronisée, le ralenti et la boucle marchent comme sur le site.
 openAMP ne lit ni ne copie le contenu des tablatures. Le son du lecteur
-Songsterr passe par la sortie Windows habituelle, pas par ASIO : règle son
-volume dans le mélangeur de Windows. openAMP n'a aucun lien avec Songsterr.
+Songsterr passe par la sortie Windows habituelle, pas par ASIO. openAMP n'a aucun lien avec Songsterr.
 
 Réglages et presets sont dans `%APPDATA%\openAMP`. Au premier lancement, l'app
 y ajoute des presets « à la manière de » grands groupes de rock, faits avec
