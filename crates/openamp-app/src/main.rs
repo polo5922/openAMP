@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod board;
+mod icons;
 mod catalog;
 mod store;
 mod tab;
@@ -17,6 +18,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use board::{Action, BoardUi};
+use icons::Icon;
 use catalog::*;
 use store::{Preset, Settings};
 use widgets::*;
@@ -338,7 +340,7 @@ impl App {
             ui.add_space(12.0);
             match &self.audio {
                 Some(a) => {
-                    if ui.button("⏹ Arrêter le son").clicked() {
+                    if icons::button(ui, Icon::Stop, "Arrêter le son").clicked() {
                         self.stop_audio();
                         self.settings.autostart = false;
                         return;
@@ -359,18 +361,18 @@ impl App {
                         .on_hover_text("Blocs que la carte son n'a pas reçus à temps. S'ils augmentent, choisis un bloc plus grand.");
                 }
                 None => {
-                    if ui.button(RichText::new("▶ Démarrer le son").strong()).clicked() {
+                    if icons::button(ui, Icon::Play, RichText::new("Démarrer le son").strong()).clicked() {
                         self.start_audio();
                     }
                     ui.label(RichText::new("Son arrêté").color(DIM));
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.toggle_value(&mut self.show_amps, "Amplis ◨");
-                ui.toggle_value(&mut self.show_pedals, "◧ Pédales");
-                ui.toggle_value(&mut self.tab.open, "♫ Tablature")
+                icons::toggle(ui, &mut self.show_amps, Icon::PanelRight, "Amplis");
+                icons::toggle(ui, &mut self.show_pedals, Icon::PanelLeft, "Pédales");
+                icons::toggle(ui, &mut self.tab.open, Icon::Tab, "Tablature")
                     .on_hover_text("Afficher Songsterr en haut de la fenêtre (F2)");
-                if ui.button("⚙ Réglages audio").clicked() {
+                if icons::button(ui, Icon::Gear, "Réglages audio").clicked() {
                     self.show_audio = !self.show_audio;
                 }
             });
@@ -513,8 +515,12 @@ impl App {
             );
             ui.separator();
             ui.horizontal(|ui| {
-                let label = if running { "Appliquer et redémarrer" } else { "▶ Démarrer le son" };
-                if ui.button(RichText::new(label).strong()).clicked() {
+                let go = if running {
+                    ui.button(RichText::new("Appliquer et redémarrer").strong())
+                } else {
+                    icons::button(ui, Icon::Play, RichText::new("Démarrer le son").strong())
+                };
+                if go.clicked() {
                     self.start_audio();
                 }
                 if !running && ui.button("Actualiser la liste").clicked() {
@@ -619,7 +625,7 @@ impl App {
                         });
                     });
                     ui.add_space(4.0);
-                    ui.label(RichText::new(format!("💡 {}", l.tip)).italics().color(Color32::from_gray(185)));
+                    icons::label(ui, Icon::Tip, RichText::new(l.tip).italics(), Color32::from_gray(185));
                     let mut copy = params;
                     let ks = knobs(kind, &mut copy);
                     if !ks.is_empty() {
@@ -636,7 +642,7 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         if on_board {
-                            ui.label(RichText::new("Sur le pédalier ✓").color(Color32::from_rgb(120, 210, 130)));
+                            icons::label(ui, Icon::Check, RichText::new("Sur le pédalier"), Color32::from_rgb(120, 210, 130));
                             if ui.small_button("Retirer").clicked() {
                                 actions.push((kind, false));
                             }
@@ -684,7 +690,7 @@ impl App {
                     painter.text(r.center() - egui::vec2(0.0, 5.0), egui::Align2::CENTER_CENTER, a.name, egui::FontId::proportional(18.0), Color32::from_rgb(244, 234, 206));
                     ui.label(RichText::new(a.style).strong());
                     ui.label(a.sound);
-                    ui.label(RichText::new(format!("🎸 {}", a.for_what)).italics().color(Color32::from_gray(185)));
+                    icons::label(ui, Icon::Pick, RichText::new(a.for_what).italics(), Color32::from_gray(185));
                     if m == AmpModel::Nam {
                         let name = if self.settings.current.nam.is_some() { self.nam_status.as_str() } else { "Aucune capture chargée" };
                         ui.label(RichText::new(name).color(DIM));
@@ -706,7 +712,7 @@ impl App {
                         });
                     ui.horizontal(|ui| {
                         if active {
-                            ui.label(RichText::new("Branché ✓").color(Color32::from_rgb(120, 210, 130)));
+                            icons::label(ui, Icon::Check, RichText::new("Branché"), Color32::from_rgb(120, 210, 130));
                         } else if ui.button("Brancher cet ampli").clicked() {
                             plug = Some(m);
                         }
@@ -724,7 +730,7 @@ impl App {
             card(ui, |ui| {
                 ui.label(RichText::new(l.name).strong().size(17.0));
                 ui.label(l.summary);
-                ui.label(RichText::new(format!("💡 {}", l.tip)).italics().color(Color32::from_gray(185)));
+                icons::label(ui, Icon::Tip, RichText::new(l.tip).italics(), Color32::from_gray(185));
                 let name = if self.settings.current.ir.is_some() { self.ir_status.as_str() } else { "Baffle intégré" };
                 ui.label(RichText::new(format!("Son : {name}")).color(DIM));
                 ui.horizontal(|ui| {
@@ -793,7 +799,7 @@ impl eframe::App for App {
         if self.tab.open {
             egui::Panel::top("tab")
                 .resizable(true)
-                .default_size(380.0)
+                .default_size(494.0)
                 .size_range(160.0..=900.0)
                 .show(ui, |ui| self.tab.ui(ui, frame, &mut self.settings.tab_volume));
         }
@@ -802,7 +808,7 @@ impl eframe::App for App {
             egui::Panel::bottom("messages").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(e) = &self.error {
-                        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::from_rgb(240, 110, 90)));
+                        icons::label(ui, Icon::Warning, RichText::new(e.as_str()), Color32::from_rgb(240, 110, 90));
                     } else if let Some(n) = &self.notice {
                         ui.label(RichText::new(n).color(ACCENT));
                     }

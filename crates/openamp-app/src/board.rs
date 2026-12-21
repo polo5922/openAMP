@@ -1144,8 +1144,15 @@ fn tuner(ui: &Ui, p: &Painter, view: &View, r: Rect, cx: &mut Ctx) {
             }
             let nx = (x0 + x1) / 2.0 + cents.clamp(-50.0, 50.0) / 50.0 * (x1 - x0) / 2.0;
             p.circle_filled(pos2(nx, y), view.d(4.5), col);
-            let arrow = if ok { "accordée" } else if cents < 0.0 { "trop bas ▲" } else { "trop haut ▼" };
-            p.text(pos2((x0 + x1) / 2.0, y - view.d(12.0)), Align2::CENTER_CENTER, arrow, view.font(8.5), col);
+            let text = if ok { "accordée" } else if cents < 0.0 { "trop bas" } else { "trop haut" };
+            let r = p.text(pos2((x0 + x1) / 2.0, y - view.d(12.0)), Align2::CENTER_CENTER, text, view.font(8.5), col);
+            if !ok {
+                // Flèche : monter la corde si elle est trop basse, la descendre sinon.
+                let s = view.d(7.0);
+                let icon = if cents < 0.0 { crate::icons::Icon::Up } else { crate::icons::Icon::Down };
+                let at = pos2(r.right() + view.d(3.0) + s / 2.0, r.center().y);
+                crate::icons::paint(p, Rect::from_center_size(at, vec2(s, s)), icon, col);
+            }
         }
         None => {
             let t = if on { "Joue une corde" } else { "Appuie pour accorder" };

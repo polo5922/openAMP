@@ -133,7 +133,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 
 ### Tablature
 
-Le bouton « ♫ Tablature » (ou F2) ouvre le site [Songsterr](https://www.songsterr.com)
+Le bouton « Tablature » (ou F2) ouvre le site [Songsterr](https://www.songsterr.com)
 en haut de la fenêtre. On peut agrandir le bandeau en tirant son bord du bas. Le slider à droite du
 bandeau règle le volume du lecteur Songsterr, et l'icône du haut coupe ou remet
 le son ; le volume est gardé d'une session à l'autre.

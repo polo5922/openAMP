@@ -10,6 +10,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{WebContext, WebView, WebViewBuilder, WebViewExtWindows};
 
+use crate::icons::{self, Icon};
 use crate::webvol::WebVolume;
 use crate::widgets::{ACCENT, DIM};
 
@@ -215,16 +216,16 @@ impl TabPanel {
             ui.label(RichText::new("Tablature").strong().color(ACCENT));
             ui.label(RichText::new("Songsterr").color(DIM));
             ui.add_space(8.0);
-            if ui.button("◀").on_hover_text("Page précédente").clicked() {
+            if icons::icon_button(ui, Icon::Back).on_hover_text("Page précédente").clicked() {
                 self.script("history.back()");
             }
-            if ui.button("▶").on_hover_text("Page suivante").clicked() {
+            if icons::icon_button(ui, Icon::Forward).on_hover_text("Page suivante").clicked() {
                 self.script("history.forward()");
             }
-            if ui.button("⟳").on_hover_text("Recharger").clicked() {
+            if icons::icon_button(ui, Icon::Reload).on_hover_text("Recharger").clicked() {
                 self.script("location.reload()");
             }
-            if ui.button("⌂").on_hover_text("Accueil Songsterr").clicked() {
+            if icons::icon_button(ui, Icon::Home).on_hover_text("Accueil Songsterr").clicked() {
                 self.go(HOME);
             }
             ui.add_space(8.0);
@@ -254,7 +255,7 @@ impl TabPanel {
         ui.add_space(2.0);
 
         if let Some(e) = &self.failed {
-            ui.label(RichText::new(format!("⚠ {e}")).color(egui::Color32::from_rgb(240, 110, 90)));
+            icons::label(ui, Icon::Warning, RichText::new(e.as_str()), egui::Color32::from_rgb(240, 110, 90));
             return;
         }
         ui.horizontal_top(|ui| {
@@ -266,7 +267,7 @@ impl TabPanel {
                     ui.set_width(260.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("{} résultats", self.results.len())).color(DIM));
-                        if ui.small_button("✕").on_hover_text("Fermer la liste").clicked() {
+                        if icons::icon_flat(ui, Icon::Close).on_hover_text("Fermer la liste").clicked() {
                             close = true;
                         }
                     });
@@ -294,8 +295,8 @@ impl TabPanel {
             self.view_rect = Some(r.rect);
             ui.vertical_centered(|ui| {
                 ui.set_width(side);
-                let icon = if *volume <= 0.0 { "🔇" } else { "🔊" };
-                let mute = ui.add(egui::Button::new(icon).frame(false)).on_hover_text("Couper ou remettre le son");
+                let icon = if *volume <= 0.0 { Icon::Mute } else { Icon::Volume };
+                let mute = icons::icon_flat(ui, icon).on_hover_text("Couper ou remettre le son");
                 ui.spacing_mut().slider_width = (h - 56.0).max(40.0);
                 let mut pct = *volume * 100.0;
                 let changed = ui
