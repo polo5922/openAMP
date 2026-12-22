@@ -22,6 +22,8 @@ try {
     New-Item -ItemType Directory -Force $stage | Out-Null
     Copy-Item $exe (Join-Path $stage 'openAMP.exe')
     Copy-Item LICENSE (Join-Path $stage 'LICENSE.txt')
+    $mic = New-Item -ItemType Directory (Join-Path $stage 'pilote-micro')
+    Copy-Item drivers\unitramic\LICENSE.txt, drivers\unitramic\THIRD_PARTY_NOTICES.md $mic
     $zip = Join-Path $dist "openAMP-$version-portable.zip"
     if (Test-Path $zip) { Remove-Item $zip }
     Compress-Archive -Path $stage -DestinationPath $zip

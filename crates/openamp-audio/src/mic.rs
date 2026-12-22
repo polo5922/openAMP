@@ -1,6 +1,6 @@
-//! Micro virtuel : une copie du son traité part vers un second périphérique
-//! Windows, en général l'entrée d'un câble virtuel. L'autre bout du câble est un
-//! micro que n'importe quel logiciel (stream, appel, enregistrement) peut choisir.
+//! Micro virtuel : une copie du son traité part vers l'entrée du câble installé par
+//! openAMP. L'autre bout du câble est le micro « openAMP », que n'importe quel
+//! logiciel (stream, appel, enregistrement) peut choisir.
 //!
 //! Le flux principal écrit dans [`Tap`] sans jamais attendre : ouvrir, fermer ou
 //! perdre le micro virtuel ne change ni son rythme ni sa latence.
@@ -19,59 +19,13 @@ use crate::{find, Backend};
 #[serde(default)]
 pub struct MicConfig {
     pub on: bool,
-    /// Périphérique de lecture Windows qui reçoit la copie.
-    pub device: String,
     pub gain_db: f32,
 }
 
-/// Périphérique de lecture Windows où l'on peut envoyer la copie du son.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MicTarget {
-    pub name: String,
-    /// Micro du même pilote : celui à choisir dans l'autre logiciel.
-    pub mic: Option<String>,
-    /// Câble virtuel reconnu, et non de vraies enceintes.
-    pub is_virtual: bool,
-    /// Ce câble recopie les données sans les convertir, et Windows n'a pas réglé
-    /// ses deux bouts au même format : le son arriverait ralenti et haché.
-    pub mismatch: bool,
-}
-
-/// Liste les sorties Windows, câbles virtuels d'abord. Possible pendant que le son tourne.
-pub fn list_mic_targets() -> Result<Vec<MicTarget>, String> {
-    let devices = crate::list_devices(Backend::Wasapi)?;
-    let inputs: Vec<&str> = devices.iter().filter(|d| d.inputs > 0).map(|d| d.name.as_str()).collect();
-    let mut targets: Vec<_> = devices
-        .iter()
-        .filter(|d| d.outputs > 0)
-        .map(|d| {
-            let mut t = target(&d.name, &inputs);
-            let mic = devices.iter().find(|m| m.inputs > 0 && Some(&m.name) == t.mic.as_ref());
-            t.mismatch = is_raw(&t.name)
-                && mic.is_some_and(|m| (m.sample_rate, m.inputs) != (d.sample_rate, d.outputs));
-            t
-        })
-        .collect();
-    targets.sort_by_key(|t| (!t.is_virtual, is_raw(&t.name)));
-    Ok(targets)
-}
-
-/// Le pilote de Steam ne convertit rien entre ses deux bouts, contrairement à VB-CABLE.
-fn is_raw(name: &str) -> bool {
-    name.to_lowercase().contains("steam streaming microphone")
-}
-
-/// Windows nomme les deux bouts d'un câble « Nom (Pilote) » : même pilote, même câble.
-fn target(name: &str, inputs: &[&str]) -> MicTarget {
-    fn driver(name: &str) -> Option<&str> {
-        let inner = name.strip_suffix(')')?;
-        Some(&inner[inner.find('(')? + 1..])
-    }
-    let mic = driver(name).and_then(|d| inputs.iter().find(|i| driver(i) == Some(d))).map(|m| m.to_string());
-    let low = name.to_lowercase();
-    let known = ["virtual", "virtuel", "vb-audio", "voicemeeter", "steam streaming microphone"];
-    MicTarget { name: name.into(), is_virtual: mic.is_some() && known.iter().any(|k| low.contains(k)), mic, mismatch: false }
-}
+/// Nom du micro dans les autres logiciels, tel que Windows l'affiche.
+pub const MIC_NAME: &str = "openAMP (Micro virtuel)";
+/// Bout du câble où openAMP joue.
+pub const FEED_NAME: &str = "Entrée du micro openAMP (Micro virtuel)";
 
 /// Trames gardées : plus d'une demi-seconde, même à 96 kHz.
 const TAP_FRAMES: usize = 1 << 16;
@@ -273,12 +227,8 @@ pub struct VirtualMic {
 
 impl VirtualMic {
     pub fn start(cfg: &MicConfig, tap: Arc<Tap>) -> Result<Self, String> {
-        if cfg.device.is_empty() {
-            return Err("Choisis d'abord un câble virtuel".into());
-        }
         let host = Backend::Wasapi.host()?;
-        let dev = find(&host, &cfg.device, false)
-            .map_err(|_| format!("« {} » est introuvable", cfg.device))?;
+        let dev = find(&host, FEED_NAME, false).map_err(|_| "Windows ne trouve pas le micro openAMP".to_string())?;
         let def = dev.default_output_config().map_err(|e| e.to_string())?;
         let stream_cfg = StreamConfig {
             channels: def.channels(),
@@ -461,16 +411,5 @@ mod tests {
         }
         assert!((prev - 0.5).abs() < 1e-3);
         assert_eq!(r.gaps, 1);
-    }
-
-    #[test]
-    fn pairs_both_ends_of_a_cable() {
-        let mics = ["Analogue 1 + 2 (Focusrite USB Audio)", "CABLE Output (VB-Audio Virtual Cable)", "Microphone (Steam Streaming Microphone)"];
-        let t = target("CABLE Input (VB-Audio Virtual Cable)", &mics);
-        assert_eq!((t.mic.as_deref(), t.is_virtual), (Some(mics[1]), true));
-        let t = target("Haut-parleurs (Steam Streaming Microphone)", &mics);
-        assert_eq!((t.mic.as_deref(), t.is_virtual), (Some(mics[2]), true));
-        assert!(!target("Haut-parleurs (Focusrite USB Audio)", &mics).is_virtual);
-        assert!(!target("Haut-parleurs (Steam Streaming Speakers)", &mics).is_virtual);
     }
 }

@@ -36,8 +36,8 @@ puis « Exécuter quand même ».
   allumé.
 - **Tablatures Songsterr** dans un bandeau en haut de la fenêtre (bouton
   « Tablature » ou F2), avec une recherche de morceaux intégrée.
-- **Micro virtuel** pour OBS, Discord ou un enregistreur : le son de l'ampli arrive
-  comme un micro, à travers un câble virtuel (bouton « Micro »).
+- **Micro « openAMP »** dans Windows, pour OBS, Discord ou un enregistreur : ils
+  reçoivent le son de l'ampli comme celui d'un micro (bouton « Micro »).
 - **Presets « à la manière de »** grands groupes de rock : AC/DC, Metallica,
   Guns N' Roses, Aerosmith, Led Zeppelin, Pink Floyd, Van Halen, Nirvana, Queen et
   Red Hot Chili Peppers.
@@ -133,25 +133,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 11. Les presets gardent les réglages, la planche (appareils, positions, câbles)
    et les chemins de la capture et de l'IR.
 
-### Micro virtuel (stream, appel, enregistrement)
+### Micro openAMP (stream, appel, enregistrement)
 
-Le bouton « Micro » de la barre du haut envoie une copie du son traité vers un
-câble virtuel. OBS, Discord ou n'importe quel logiciel peut alors choisir l'autre
-bout du câble comme micro. La latence de la guitare ne change pas, et une panne du
-micro virtuel ne coupe pas le son.
+openAMP ajoute à Windows un micro nommé « openAMP (Micro virtuel) ». Le bouton
+« Micro » de la barre du haut y envoie une copie du son traité : il suffit de
+choisir ce micro dans OBS, Discord ou un autre logiciel. La latence de la guitare
+ne change pas, et une panne du micro ne coupe pas le son.
 
-Windows ne laisse créer un micro qu'à un pilote, donc openAMP a besoin d'un câble
-virtuel installé, par exemple [VB-CABLE](https://vb-audio.com/Cable/), gratuit.
-Dans « Réglages audio », section « Micro virtuel », on choisit le câble et le
-niveau ; l'app affiche le nom du micro à prendre dans l'autre logiciel. Avec
-VB-CABLE, c'est « CABLE Output ».
+L'installeur propose de l'ajouter ; avec la version portable, c'est le bouton
+« Installer le micro openAMP » des réglages audio. Windows demande une fois
+l'accord d'un administrateur, car un micro est un pilote. Les sorties et entrées
+par défaut du PC sont conservées. Il faut Windows 10 2004 ou plus récent.
+Désinstaller openAMP retire le micro ; pour la version portable, lance
+`openAMP.exe --retirer-micro`.
 
-Le « Steam Streaming Microphone » installé par Steam peut aussi servir, mais il ne
-convertit pas le son : ses deux bouts doivent être réglés dans Windows sur
-« 2 canaux, 48000 Hz ». L'app prévient si ce n'est pas le cas.
+Le pilote est [UnitraMic](https://github.com/unitra-ai/Unitra.Mic.Driver) (licence
+MIT), signé par Microsoft et fourni sans modification : voir
+[drivers/unitramic](drivers/unitramic/README.md).
 
 Dans l'autre logiciel, coupe la réduction de bruit et l'annulation d'écho. Le
-volume de la SORTIE et l'accordeur agissent aussi sur le micro virtuel.
+volume de la SORTIE et l'accordeur agissent aussi sur ce micro.
 
 ### Tablature
 

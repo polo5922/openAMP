@@ -1,4 +1,4 @@
-//! Vérifie un câble virtuel de bout en bout, sans carte son ni guitare : envoie un
+//! Vérifie le micro openAMP de bout en bout, sans carte son ni guitare : envoie un
 //! la 440 par le micro virtuel et le réenregistre à l'autre bout du câble.
 //! Usage : cargo run --release -p openamp-audio --example mic_loop -- [secondes] [fichier brut f32]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -9,17 +9,11 @@ use std::time::Instant;
 
 fn main() {
     let secs: f64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(10.0);
-    let targets = list_mic_targets().expect("WASAPI");
-    for t in &targets {
-        println!("{} {} -> {:?}{}", if t.is_virtual { "[virtuel]" } else { "[  réel ]" }, t.name, t.mic, if t.mismatch { " (formats différents)" } else { "" });
-    }
-    let t = targets.into_iter().find(|t| t.is_virtual).expect("aucun câble virtuel");
     let tap = Arc::new(Tap::new(48000));
-    let mic = VirtualMic::start(&MicConfig { on: true, device: t.name, gain_db: 0.0 }, tap.clone()).expect("micro virtuel");
+    let mic = VirtualMic::start(&MicConfig { on: true, gain_db: 0.0 }, tap.clone()).expect("micro virtuel");
 
     let host = cpal::host_from_id(cpal::HostId::Wasapi).unwrap();
-    let name = t.mic.unwrap();
-    let dev = host.devices().unwrap().find(|d| d.description().is_ok_and(|n| n.name() == name)).unwrap();
+    let dev = host.devices().unwrap().find(|d| d.description().is_ok_and(|n| n.name() == MIC_NAME)).unwrap();
     let cfg = dev.default_input_config().unwrap();
     let (rate, ch) = (cfg.sample_rate() as f64, cfg.channels() as usize);
     let heard = Arc::new(Mutex::new(Vec::<f32>::new()));
@@ -67,5 +61,5 @@ fn main() {
         good += (pure > 0.98 && e > 1e-3) as u32;
         level = (2.0 * e / part as f64).sqrt();
     }
-    println!("« {name} » : {rate} Hz, {:.1} s reçues, amplitude {level:.3}, tranches propres {good}/{total}", x.len() as f64 / rate);
+    println!("« {MIC_NAME} » : {rate} Hz, {:.1} s reçues, amplitude {level:.3}, tranches propres {good}/{total}", x.len() as f64 / rate);
 }

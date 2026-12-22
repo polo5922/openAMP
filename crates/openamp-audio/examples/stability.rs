@@ -1,6 +1,6 @@
 //! Fait tourner la chaîne complète sur la carte son, sortie coupée, et affiche les mesures.
 //! Usage : cargo run --release --example stability -- [secondes] [taille de bloc] [mic]
-//! Avec `mic`, envoie aussi le son au premier câble virtuel trouvé.
+//! Avec `mic`, envoie aussi le son au micro openAMP.
 use openamp_audio::*;
 use openamp_dsp::Params;
 use std::sync::atomic::Ordering::Relaxed;
@@ -19,9 +19,7 @@ fn main() {
     let (run, _handle) = start(&cfg, p).expect("démarrage");
     println!("{} : {} Hz, bloc {} (forcé : {})", run.input_name, run.sample_rate, run.buffer, run.buffer_forced);
     let mic = with_mic.then(|| {
-        let t = list_mic_targets().expect("WASAPI").into_iter().find(|t| t.is_virtual).expect("aucun câble virtuel");
-        println!("micro virtuel : {}", t.name);
-        VirtualMic::start(&MicConfig { on: true, device: t.name, gain_db: 0.0 }, run.tap.clone()).expect("micro virtuel")
+        VirtualMic::start(&MicConfig { on: true, gain_db: 0.0 }, run.tap.clone()).expect("micro virtuel")
     });
     let mut peak = 0.0f32;
     for s in 1..=secs {

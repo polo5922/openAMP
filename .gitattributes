@@ -1,0 +1,2 @@
+# Fichiers signés : ne jamais convertir les fins de ligne.
+drivers/** -text

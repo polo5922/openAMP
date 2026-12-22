@@ -4,7 +4,7 @@
 //! du pilote, entrée d'abord : le son traverse donc le logiciel dans le même bloc.
 
 mod mic;
-pub use mic::{list_mic_targets, MicConfig, MicTarget, Tap, VirtualMic};
+pub use mic::{MicConfig, Tap, VirtualMic, FEED_NAME, MIC_NAME};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, HostId, SampleFormat, SizedSample, StreamConfig, I24};
