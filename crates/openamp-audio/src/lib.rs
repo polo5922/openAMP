@@ -3,6 +3,9 @@
 //! En ASIO, les deux rappels s'exécutent l'un après l'autre sur le même thread
 //! du pilote, entrée d'abord : le son traverse donc le logiciel dans le même bloc.
 
+mod mic;
+pub use mic::{list_mic_targets, MicConfig, MicTarget, Tap, VirtualMic};
+
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, HostId, SampleFormat, SizedSample, StreamConfig, I24};
 use openamp_dsp::{Engine, Handle, Params};
@@ -131,6 +134,8 @@ pub struct Running {
     _input: cpal::Stream,
     _output: cpal::Stream,
     pub stats: Arc<Stats>,
+    /// Copie de la sortie, pour le micro virtuel.
+    pub tap: Arc<Tap>,
     pub sample_rate: u32,
     pub buffer: u32,
     /// Vrai si le pilote a refusé la taille demandée et impose la sienne.
@@ -203,12 +208,13 @@ pub fn start(cfg: &AudioConfig, params: Params) -> Result<(Running, Handle), Str
             ));
         }
         let stats = Arc::new(Stats::default());
+        let tap = Arc::new(Tap::new(rate));
         let (engine, handle) = Engine::new(rate as f32, params);
         let (tx, rx) = RingBuffer::new(MAX_FRAMES * 2);
         let channel = cfg.input_channel as usize;
         let built = build_input(&input, in_cfg, in_def.sample_format(), channel, tx, stats.clone())
             .and_then(|i| {
-                let o = build_output(&output, out_cfg, out_def.sample_format(), engine, rx, asio, stats.clone())?;
+                let o = build_output(&output, out_cfg, out_def.sample_format(), engine, rx, asio, tap.clone(), stats.clone())?;
                 Ok((i, o))
             });
         let (i, o) = match built {
@@ -227,6 +233,7 @@ pub fn start(cfg: &AudioConfig, params: Params) -> Result<(Running, Handle), Str
                 _input: i,
                 _output: o,
                 stats,
+                tap,
                 sample_rate: rate,
                 buffer,
                 buffer_forced: buffer != cfg.buffer,
@@ -292,6 +299,7 @@ fn build_output(
     engine: Engine,
     rx: Consumer<f32>,
     asio: bool,
+    tap: Arc<Tap>,
     stats: Arc<Stats>,
 ) -> Result<cpal::Stream, String> {
     let rate = cfg.sample_rate as f64;
@@ -301,6 +309,7 @@ fn build_output(
         asio,
         primed: false,
         stats: stats.clone(),
+        tap,
         input: vec![0.0; MAX_FRAMES].into_boxed_slice(),
         left: vec![0.0; MAX_FRAMES].into_boxed_slice(),
         right: vec![0.0; MAX_FRAMES].into_boxed_slice(),
@@ -371,6 +380,7 @@ struct Output {
     /// En WASAPI, attend une petite réserve avant de jouer.
     primed: bool,
     stats: Arc<Stats>,
+    tap: Arc<Tap>,
     input: Box<[f32]>,
     left: Box<[f32]>,
     right: Box<[f32]>,
@@ -413,6 +423,7 @@ impl Output {
         }
         self.input[have..n].fill(0.0);
         self.engine.process(&self.input[..n], &mut self.left[..n], &mut self.right[..n]);
+        self.tap.write(&self.left[..n], &self.right[..n]);
 
         let used = start.elapsed().as_secs_f64() * self.rate / n as f64;
         let milli = (used * 1000.0).min(u32::MAX as f64) as u32;
@@ -443,6 +454,7 @@ mod tests {
             asio,
             primed: false,
             stats: Arc::new(Stats::default()),
+            tap: Arc::new(Tap::new(48000)),
             input: vec![0.0; MAX_FRAMES].into(),
             left: vec![0.0; MAX_FRAMES].into(),
             right: vec![0.0; MAX_FRAMES].into(),

@@ -6,6 +6,6 @@ license.workspace = true
 
 [dependencies]
 cpal = { version = "0.18.2", features = ["asio", "realtime"] }
-openamp-dsp = { version = "0.3.0", path = "../openamp-dsp" }
+openamp-dsp = { version = "0.4.0", path = "../openamp-dsp" }
 rtrb = "0.4.1"
 serde = { version = "1.0.230", features = ["derive"] }

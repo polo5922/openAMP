@@ -10,7 +10,7 @@ mod webvol;
 mod widgets;
 
 use eframe::egui::{self, Color32, RichText};
-use openamp_audio::{list_devices, Backend, DeviceInfo, Running};
+use openamp_audio::{list_devices, list_mic_targets, Backend, DeviceInfo, MicTarget, Running, VirtualMic};
 use openamp_dsp::engine::NamAmp;
 use openamp_dsp::tuner::{Pitch, Tuner};
 use openamp_dsp::*;
@@ -55,6 +55,11 @@ struct App {
     saved: Settings,
     last_save: Instant,
     audio: Option<Audio>,
+    mic: Option<VirtualMic>,
+    /// Pourquoi le micro virtuel ne marche pas ; il faut une action pour réessayer.
+    mic_error: Option<String>,
+    mic_targets: Option<Vec<MicTarget>>,
+    mic_peak: f32,
     /// Change à chaque démarrage du son : les chargements d'avant sont ignorés.
     generation: u64,
     sent: Option<Params>,
@@ -92,6 +97,10 @@ impl App {
             saved: settings.clone(),
             last_save: Instant::now(),
             audio: None,
+            mic: None,
+            mic_error: None,
+            mic_targets: None,
+            mic_peak: 0.0,
             generation: 0,
             sent: None,
             error: None,
@@ -141,6 +150,7 @@ impl App {
                 self.sent = Some(self.settings.current.params);
                 self.error = None;
                 self.settings.autostart = true;
+                self.start_mic();
                 self.reload_files();
             }
             Err(e) => {
@@ -150,7 +160,35 @@ impl App {
         }
     }
 
+    /// (Re)lance le micro virtuel si on l'a demandé et que le son tourne.
+    fn start_mic(&mut self) {
+        self.mic = None;
+        self.mic_error = None;
+        self.mic_peak = 0.0;
+        let Some(a) = &self.audio else { return };
+        if !self.settings.mic.on {
+            return;
+        }
+        match VirtualMic::start(&self.settings.mic, a.run.tap.clone()) {
+            Ok(m) => self.mic = Some(m),
+            Err(e) => self.mic_error = Some(e),
+        }
+    }
+
+    /// Allume ou éteint le micro virtuel, en choisissant un câble si besoin.
+    fn set_mic(&mut self, on: bool) {
+        self.settings.mic.on = on;
+        if on && self.settings.mic.device.is_empty() {
+            let targets = self.mic_targets.get_or_insert_with(|| list_mic_targets().unwrap_or_default());
+            if let Some(t) = targets.iter().find(|t| t.is_virtual) {
+                self.settings.mic.device = t.name.clone();
+            }
+        }
+        self.start_mic();
+    }
+
     fn stop_audio(&mut self) {
+        self.mic = None;
         if let Some(mut a) = self.audio.take() {
             drop(a.run);
             a.handle.collect();
@@ -323,6 +361,14 @@ impl App {
                 self.error = Some("Le son s'est arrêté : la carte a peut-être été débranchée. Relance-le dans les réglages audio.".into());
             }
         }
+        if let Some(m) = &self.mic {
+            m.set_gain(self.settings.mic.gain_db);
+            self.mic_peak = m.take_peak().max(self.mic_peak * 0.85);
+            if m.failed() {
+                self.mic = None;
+                self.mic_error = Some("Windows a coupé le micro virtuel : le câble a changé ou disparu".into());
+            }
+        }
         if self.settings != self.saved && self.last_save.elapsed() > Duration::from_secs(1) {
             self.save();
         }
@@ -376,6 +422,21 @@ impl App {
                     .on_hover_text("Afficher Songsterr en haut de la fenêtre (F2)");
                 if icons::button(ui, Icon::Gear, "Réglages audio").clicked() {
                     self.show_audio = !self.show_audio;
+                }
+                let mut on = self.settings.mic.on;
+                let help = match (&self.mic, &self.mic_error) {
+                    (Some(_), _) => "Micro virtuel en marche : tes autres logiciels peuvent recevoir le son. Clique pour couper.".to_string(),
+                    (None, Some(e)) => format!("Micro virtuel : {e}"),
+                    _ => "Envoyer le son vers un micro virtuel, pour un stream ou un appel".to_string(),
+                };
+                let icon = if on && self.mic_error.is_some() { Icon::Warning } else { Icon::Mic };
+                if icons::toggle(ui, &mut on, icon, "Micro").on_hover_text(help).clicked() {
+                    self.set_mic(on);
+                    // Sans câble qui marche, les réglages expliquent quoi faire.
+                    let bad = self.mic_targets.iter().flatten().any(|t| t.mismatch && t.name == self.settings.mic.device);
+                    if on && (self.settings.mic.device.is_empty() || self.mic_error.is_some() || bad) {
+                        self.show_audio = true;
+                    }
                 }
             });
         });
@@ -532,8 +593,124 @@ impl App {
             if running {
                 ui.label(RichText::new("Arrête le son pour actualiser la liste des cartes.").color(DIM).small());
             }
+            ui.separator();
+            self.mic_settings(ui);
         });
         self.show_audio = open;
+    }
+
+    fn mic_settings(&mut self, ui: &mut egui::Ui) {
+        let warn = Color32::from_rgb(230, 160, 70);
+        ui.set_max_width(ui.available_width().min(430.0));
+        icons::label(ui, Icon::Mic, RichText::new("Micro virtuel").strong(), ACCENT);
+        let mut on = self.settings.mic.on;
+        if ui.checkbox(&mut on, "Envoyer aussi le son vers un micro virtuel").changed() {
+            self.set_mic(on);
+        }
+        if !on {
+            return;
+        }
+        let targets = self.mic_targets.get_or_insert_with(|| list_mic_targets().unwrap_or_default()).clone();
+        let before = self.settings.mic.device.clone();
+        egui::Grid::new("mic").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+            let cfg = &mut self.settings.mic;
+            ui.label("Câble");
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("mic_device")
+                    .width(270.0)
+                    .truncate()
+                    .selected_text(if cfg.device.is_empty() { "Aucun" } else { cfg.device.as_str() })
+                    .show_ui(ui, |ui| {
+                        for t in &targets {
+                            let label = if t.is_virtual { t.name.clone() } else { format!("{} : vraie sortie", t.name) };
+                            ui.selectable_value(&mut cfg.device, t.name.clone(), label);
+                        }
+                    });
+                if icons::icon_button(ui, Icon::Reload).on_hover_text("Chercher à nouveau les câbles et relancer").clicked() {
+                    self.mic_targets = None;
+                }
+            });
+            ui.end_row();
+            ui.label("Niveau");
+            ui.add(egui::Slider::new(&mut cfg.gain_db, -24.0..=24.0).suffix(" dB").fixed_decimals(1))
+                .on_hover_text("S'ajoute au volume de la SORTIE, sans changer ce que tu entends.");
+            ui.end_row();
+            ui.label("Envoyé");
+            let (bar, _) = ui.allocate_exact_size(egui::vec2(270.0, 8.0), egui::Sense::hover());
+            level_bar(ui.painter(), bar, if self.mic.is_some() { self.mic_peak } else { 0.0 });
+            ui.end_row();
+        });
+        if self.mic_targets.is_none() {
+            // Liste redemandée : reprend aussi un câble qui vient d'être installé.
+            self.set_mic(true);
+        } else if before != self.settings.mic.device {
+            self.start_mic();
+        }
+
+        let chosen = targets.iter().find(|t| t.name == self.settings.mic.device);
+        if let Some(e) = &self.mic_error {
+            icons::label(ui, Icon::Warning, RichText::new(e), warn);
+        }
+        match chosen {
+            Some(t) if t.mismatch => {
+                icons::label(
+                    ui,
+                    Icon::Warning,
+                    RichText::new(format!(
+                        "Windows règle les deux bouts de ce câble différemment : le son arriverait ralenti et haché. \
+                         Dans l'onglet Enregistrement, ouvre « {} », puis Propriétés, Avancé, et choisis « 2 canaux, 48000 Hz ». \
+                         Ensuite, clique sur le bouton d'actualisation ci-dessus.",
+                        t.mic.as_deref().unwrap_or_default()
+                    )),
+                    warn,
+                );
+                if ui.button("Ouvrir les réglages de son de Windows").clicked() {
+                    if let Err(e) = std::process::Command::new("control.exe").arg("mmsys.cpl,,1").spawn() {
+                        self.error = Some(format!("Réglages de Windows introuvables : {e}"));
+                    }
+                }
+            }
+            Some(t) if t.is_virtual => {
+                if let (Some(m), Some(mic)) = (&self.mic, &t.mic) {
+                    ui.label("Dans OBS, Discord ou un autre logiciel, choisis ce micro :");
+                    ui.label(RichText::new(mic).strong());
+                    if m.gaps() > 0 {
+                        ui.label(RichText::new(format!("Coupures de l'envoi : {}", m.gaps())).color(DIM).small());
+                    }
+                }
+            }
+            Some(_) => {
+                icons::label(
+                    ui,
+                    Icon::Warning,
+                    RichText::new("C'est une vraie sortie, pas un câble virtuel : tu entendras le son en double et aucun micro ne le recevra."),
+                    warn,
+                );
+            }
+            None => {}
+        }
+        if self.audio.is_none() {
+            ui.label(RichText::new("L'envoi commencera quand le son sera démarré.").color(DIM));
+        }
+        if !targets.iter().any(|t| t.is_virtual) {
+            icons::label(
+                ui,
+                Icon::Warning,
+                RichText::new("Aucun câble virtuel sur ce PC. Windows ne laisse créer un micro qu'à un pilote : installe VB-CABLE, gratuit, puis actualise."),
+                warn,
+            );
+        }
+        if !targets.iter().any(|t| t.is_virtual && !t.mismatch) {
+            if targets.iter().any(|t| t.is_virtual) {
+                ui.label("Autre solution, sans ce réglage : VB-CABLE, un câble virtuel gratuit.");
+            }
+            ui.hyperlink_to("Page officielle de VB-CABLE", "https://vb-audio.com/Cable/");
+        }
+        ui.label(
+            RichText::new("Dans l'autre logiciel, coupe la réduction de bruit et l'annulation d'écho : elles abîment la guitare.")
+                .color(DIM)
+                .small(),
+        );
     }
 
     /// Actions demandées par le pédalier ou les panneaux.

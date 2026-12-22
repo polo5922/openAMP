@@ -1,7 +1,7 @@
 //! Réglages et presets, enregistrés en JSON dans %APPDATA%\openAMP.
 
 use crate::board::Board;
-use openamp_audio::AudioConfig;
+use openamp_audio::{AudioConfig, MicConfig};
 use crate::catalog::Kind;
 use openamp_dsp::{Channel, Node, Params};
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,8 @@ pub struct Preset {
 #[serde(default)]
 pub struct Settings {
     pub audio: AudioConfig,
+    /// Copie du son vers un micro virtuel.
+    pub mic: MicConfig,
     /// Relance le son au démarrage s'il tournait à la fermeture.
     pub autostart: bool,
     pub current: Preset,
@@ -37,6 +39,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             audio: AudioConfig::default(),
+            mic: MicConfig::default(),
             autostart: false,
             current: Preset::default(),
             preset_name: String::new(),

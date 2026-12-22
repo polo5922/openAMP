@@ -26,6 +26,7 @@ pub enum Icon {
     Warning,
     Volume,
     Mute,
+    Mic,
     Up,
     Down,
 }
@@ -150,6 +151,13 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 p.line_segment([at(0.3, -0.3), at(0.85, 0.3)], line);
                 p.line_segment([at(0.85, -0.3), at(0.3, 0.3)], line);
             }
+        }
+        Icon::Mic => {
+            // Capsule, étrier et pied.
+            p.rect_filled(Rect::from_min_max(at(-0.28, -0.9), at(0.28, 0.2)), s * 0.14, color);
+            p.add(path(arc(0.0, -0.08, 0.56, 0.0, PI)));
+            p.line_segment([at(0.0, 0.48), at(0.0, 0.85)], line);
+            p.line_segment([at(-0.35, 0.85), at(0.35, 0.85)], line);
         }
         Icon::Up => {
             p.add(poly(vec![at(0.0, -0.6), at(0.7, 0.5), at(-0.7, 0.5)]));

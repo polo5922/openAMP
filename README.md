@@ -36,6 +36,8 @@ puis « Exécuter quand même ».
   allumé.
 - **Tablatures Songsterr** dans un bandeau en haut de la fenêtre (bouton
   « Tablature » ou F2), avec une recherche de morceaux intégrée.
+- **Micro virtuel** pour OBS, Discord ou un enregistreur : le son de l'ampli arrive
+  comme un micro, à travers un câble virtuel (bouton « Micro »).
 - **Presets « à la manière de »** grands groupes de rock : AC/DC, Metallica,
   Guns N' Roses, Aerosmith, Led Zeppelin, Pink Floyd, Van Halen, Nirvana, Queen et
   Red Hot Chili Peppers.
@@ -131,6 +133,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 11. Les presets gardent les réglages, la planche (appareils, positions, câbles)
    et les chemins de la capture et de l'IR.
 
+### Micro virtuel (stream, appel, enregistrement)
+
+Le bouton « Micro » de la barre du haut envoie une copie du son traité vers un
+câble virtuel. OBS, Discord ou n'importe quel logiciel peut alors choisir l'autre
+bout du câble comme micro. La latence de la guitare ne change pas, et une panne du
+micro virtuel ne coupe pas le son.
+
+Windows ne laisse créer un micro qu'à un pilote, donc openAMP a besoin d'un câble
+virtuel installé, par exemple [VB-CABLE](https://vb-audio.com/Cable/), gratuit.
+Dans « Réglages audio », section « Micro virtuel », on choisit le câble et le
+niveau ; l'app affiche le nom du micro à prendre dans l'autre logiciel. Avec
+VB-CABLE, c'est « CABLE Output ».
+
+Le « Steam Streaming Microphone » installé par Steam peut aussi servir, mais il ne
+convertit pas le son : ses deux bouts doivent être réglés dans Windows sur
+« 2 canaux, 48000 Hz ». L'app prévient si ce n'est pas le cas.
+
+Dans l'autre logiciel, coupe la réduction de bruit et l'annulation d'écho. Le
+volume de la SORTIE et l'accordeur agissent aussi sur le micro virtuel.
+
 ### Tablature
 
 Le bouton « Tablature » (ou F2) ouvre le site [Songsterr](https://www.songsterr.com)
@@ -175,6 +197,9 @@ cargo test --release -p openamp-dsp -p openamp-audio -- --test-threads=1
 ```powershell
 cargo run --release -p openamp-audio --example stability -- 20 64
 ```
+
+Avec `mic` à la fin, le même test envoie aussi le son au premier câble virtuel.
+`--example mic_loop` envoie un la 440 dans le câble et le réenregistre à l'autre bout.
 
 ## Licence
 
